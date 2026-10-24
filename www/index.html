@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="19">
+<meta name="szop-build" content="20">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -24,16 +24,16 @@
 /* ears flick without dragging the head */
 @keyframes twL{
   0%,68%,100%{transform:rotate(0deg)}
-  72%{transform:rotate(-12deg)}
-  76%{transform:rotate(-4deg)}
-  80%{transform:rotate(-10deg)}
+  72%{transform:rotate(-8deg)}
+  76%{transform:rotate(-3deg)}
+  80%{transform:rotate(-7deg)}
   85%{transform:rotate(0deg)}
 }
 @keyframes twR{
   0%,74%,100%{transform:rotate(0deg)}
-  78%{transform:rotate(14deg)}
-  82%{transform:rotate(5deg)}
-  86%{transform:rotate(11deg)}
+  78%{transform:rotate(9deg)}
+  82%{transform:rotate(3deg)}
+  86%{transform:rotate(7deg)}
   91%{transform:rotate(0deg)}
 }
 /* pupils glance left, rest, glance right — no head shear */
@@ -61,15 +61,15 @@
 }
 /* nose sniff: two quick dips then one longer */
 @keyframes sniff{
-  0%,38%{transform:translate(0px,0px)}
-  41%{transform:translate(0px,0.8px)}
-  44%{transform:translate(0px,0px)}
-  47%{transform:translate(0px,0.8px)}
-  50%{transform:translate(0px,0px)}
-  66%{transform:translate(0px,0px)}
-  69%{transform:translate(0px,1.1px)}
-  76%{transform:translate(0px,0.3px)}
-  80%{transform:translate(0px,0px)}
+  0%,40%{transform:translate(0px,0px)}
+  43%{transform:translate(0px,0.45px)}
+  46%{transform:translate(0px,0px)}
+  49%{transform:translate(0px,0.45px)}
+  52%{transform:translate(0px,0px)}
+  68%{transform:translate(0px,0px)}
+  72%{transform:translate(0px,0.65px)}
+  78%{transform:translate(0px,0.2px)}
+  82%{transform:translate(0px,0px)}
   100%{transform:translate(0px,0px)}
 }
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -99,17 +99,20 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 .av{flex:none;width:46px;height:46px;border-radius:var(--rn-lg);display:grid;place-items:center;font:700 20px var(--head);color:#14161c}.av.s{width:30px;height:30px;font-size:14px;border-radius:var(--rn-md)}
 .empty{text-align:center;padding:36px 16px;color:var(--fg2)}.empty svg.coon{margin:0 auto 14px;width:112px;height:98px;animation:bob 3s ease-in-out infinite}.empty h2{color:var(--fg);font-size:24px;margin-bottom:6px}.empty p{margin:0 0 16px}
 .coon{shape-rendering:crispEdges;stroke:none;overflow:visible}
-.coon g{transform-box:fill-box;transform-origin:center}
-.hd{transform-origin:8px 10px}.ear.l{transform-origin:4px 3px}.ear.r{transform-origin:12px 3px}
-.ey{transform-origin:8px 6.5px}.pp{transform-origin:8px 6.5px}.nz{transform-origin:8px 10px}
-/* idle raccoon: glance + sniff, ears flick on their own */
+.coon g{transform-box:view-box}
+.hd{transform-origin:8px 9px}
+.ear.l{transform-origin:3.5px 3.5px}
+.ear.r{transform-origin:12.5px 3.5px}
+.ey{transform-origin:8px 6.5px}
+.pp{transform-origin:8px 6.5px}
+.nz{transform-origin:8px 10px}
+/* idle: glance, attached ear flicks, whole-snout sniff */
 .live .hd{animation:tilt 12s ease-in-out infinite}
 .live .ear.l{animation:twL 7s ease-in-out infinite}
 .live .ear.r{animation:twR 9s ease-in-out infinite}
 .live .ey{animation:blink 5.5s ease-in-out infinite}
 .live .pp{animation:look 12s ease-in-out infinite}
 .live .nz{animation:sniff 8s ease-in-out infinite}
-/* thinking: quicker tells */
 .live.think .hd{animation-duration:5s}
 .live.think .pp{animation-duration:3.5s}
 .live.think .ear.l{animation-duration:2.2s}
@@ -158,11 +161,11 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 <input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
 <script>
 const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
-window.__SZOP_APP__='szop';window.__SZOP_BUILD__=19;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=20;
 console.info('[Szop] UI build', window.__SZOP_BUILD__);
 // If this page were ever served by Kojot, abort and show a hard error
 if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
-  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 19+.</p></body>';
+  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 20+.</p></body>';
   throw new Error('Szop refused to run on Kojot port');
 }
 const ld=(k,d)=>{try{return J.parse(LS.getItem('sz.'+k))??d}catch{return d}};
@@ -214,21 +217,27 @@ const MAP=[
   '...ggggg'  // 13
 ],COL={g:'#c4c8ce',d:'#2f3542',w:'#f4f5f8',k:'#14161c',n:'#f786f4',b:'#e8a0c8'};
 const coon=(cls='',st='')=>{
-  let f='',e='',n='',r=['',''];
+  let f='',e='',sn='',r=['',''];
   MAP.forEach((row,y)=>{
     const full=row+[...row].reverse().join('');
     [...full].forEach((ch,x)=>{
       if(ch==='.')return;
       const q=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${COL[ch]||COL.g}"/>`;
-      if(y<3) r[x<8?0:1]+=q;           // ears
-      else if(ch==='n') n+=q;            // nose
-      else if(y>=5&&y<=7&&ch==='w'&&(x<=6||x>=9)) e+=q; // eye whites only
-      else f+=q;                         // head / mask / muzzle
+      // Ears: tip + base row so the joint stays attached when they flick
+      if(y<=3 && (x<=5 || x>=10) && (ch==='d'||ch==='g')){
+        r[x<8?0:1]+=q;
+      }
+      // Snout: nose + nearby muzzle pixels move together (no pink "mouth" gap)
+      else if(y>=9 && y<=11 && x>=5 && x<=10){
+        sn+=q;
+      }
+      // Eye whites (pupils added separately)
+      else if(y>=5&&y<=7&&ch==='w'&&(x<=6||x>=9)) e+=q;
+      else f+=q;
     });
   });
-  // Pupils sit in the eye whites and move as a pair (look-around)
   const P=`<rect x="3" y="6" width="2.02" height="1.02" fill="${COL.k}"/><rect x="11" y="6" width="2.02" height="1.02" fill="${COL.k}"/>`;
-  return `<svg viewBox="0 0 16 14" class="coon ${cls}" style="${st}"><g class="hd">${f}<g class="ear l">${r[0]}</g><g class="ear r">${r[1]}</g><g class="nz">${n}</g><g class="ey">${e}<g class="pp">${P}</g></g></g></svg>`;
+  return `<svg viewBox="0 0 16 14" class="coon ${cls}" style="${st}"><g class="hd">${f}<g class="ear l">${r[0]}</g><g class="ear r">${r[1]}</g><g class="nz">${sn}</g><g class="ey">${e}<g class="pp">${P}</g></g></g></svg>`;
 };
 const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%4;return['#ae99ff','#f786f4','#2cb8c5','#ffa53d'][h]};
 const av=(c,s,cls)=>c.id==='szop'?`<div class="av ${s||''}" style="background:var(--s3)">${coon(cls,'width:80%;height:auto')}</div>`:`<div class="av ${s||''}" style="background:${hue(c.name)}">${esc((c.name||'?')[0].toUpperCase())}</div>`;
