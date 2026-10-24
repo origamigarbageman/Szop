@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="20">
+<meta name="szop-build" content="21">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -52,12 +52,16 @@
 /* very gentle head bob/turn — translate-heavy so voxels stay crisp */
 @keyframes tilt{
   0%,10%{transform:translate(0px,0px)}
-  16%,30%{transform:translate(-0.6px,0px)}
-  36%{transform:translate(0px,0px)}
-  50%,64%{transform:translate(0.6px,0px)}
-  70%{transform:translate(0px,0px)}
-  80%,86%{transform:translate(0px,0.35px)}
-  92%,100%{transform:translate(0px,0px)}
+  16%,28%{transform:translate(-0.6px,0px)}
+  34%{transform:translate(0px,0px)}
+  48%,60%{transform:translate(0.6px,0px)}
+  66%{transform:translate(0px,0px)}
+  /* sniff: whole head dips twice, stays solid */
+  72%{transform:translate(0px,0.55px)}
+  75%{transform:translate(0px,0px)}
+  78%{transform:translate(0px,0.55px)}
+  82%{transform:translate(0px,0px)}
+  100%{transform:translate(0px,0px)}
 }
 /* nose sniff: two quick dips then one longer */
 @keyframes sniff{
@@ -112,12 +116,10 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 .live .ear.r{animation:twR 9s ease-in-out infinite}
 .live .ey{animation:blink 5.5s ease-in-out infinite}
 .live .pp{animation:look 12s ease-in-out infinite}
-.live .nz{animation:sniff 8s ease-in-out infinite}
 .live.think .hd{animation-duration:5s}
 .live.think .pp{animation-duration:3.5s}
 .live.think .ear.l{animation-duration:2.2s}
 .live.think .ear.r{animation-duration:2.8s}
-.live.think .nz{animation-duration:3s}
 .live.think .ey{animation-duration:2.6s}
 .pg{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:8px}.pg i{display:block;height:100%;width:0;background:var(--grad);border-radius:3px;transition:width .3s}
 .pg.on i{background:linear-gradient(90deg,rgba(120,169,41,.5),#78a929 50%,rgba(120,169,41,.5));background-size:200% 100%;animation:aiShimmer 1.8s ease-in-out infinite}
@@ -161,11 +163,11 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 <input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
 <script>
 const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
-window.__SZOP_APP__='szop';window.__SZOP_BUILD__=20;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=21;
 console.info('[Szop] UI build', window.__SZOP_BUILD__);
 // If this page were ever served by Kojot, abort and show a hard error
 if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
-  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 20+.</p></body>';
+  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 21+.</p></body>';
   throw new Error('Szop refused to run on Kojot port');
 }
 const ld=(k,d)=>{try{return J.parse(LS.getItem('sz.'+k))??d}catch{return d}};
@@ -217,27 +219,20 @@ const MAP=[
   '...ggggg'  // 13
 ],COL={g:'#c4c8ce',d:'#2f3542',w:'#f4f5f8',k:'#14161c',n:'#f786f4',b:'#e8a0c8'};
 const coon=(cls='',st='')=>{
-  let f='',e='',sn='',r=['',''];
+  let f='',e='',r=['',''];
   MAP.forEach((row,y)=>{
     const full=row+[...row].reverse().join('');
     [...full].forEach((ch,x)=>{
       if(ch==='.')return;
       const q=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${COL[ch]||COL.g}"/>`;
-      // Ears: tip + base row so the joint stays attached when they flick
-      if(y<=3 && (x<=5 || x>=10) && (ch==='d'||ch==='g')){
-        r[x<8?0:1]+=q;
-      }
-      // Snout: nose + nearby muzzle pixels move together (no pink "mouth" gap)
-      else if(y>=9 && y<=11 && x>=5 && x<=10){
-        sn+=q;
-      }
-      // Eye whites (pupils added separately)
+      // Ears only (tip + joint) — rest of face stays one solid group (no snout hole / black line)
+      if(y<=3 && (x<=5 || x>=10) && (ch==='d'||ch==='g')) r[x<8?0:1]+=q;
       else if(y>=5&&y<=7&&ch==='w'&&(x<=6||x>=9)) e+=q;
       else f+=q;
     });
   });
   const P=`<rect x="3" y="6" width="2.02" height="1.02" fill="${COL.k}"/><rect x="11" y="6" width="2.02" height="1.02" fill="${COL.k}"/>`;
-  return `<svg viewBox="0 0 16 14" class="coon ${cls}" style="${st}"><g class="hd">${f}<g class="ear l">${r[0]}</g><g class="ear r">${r[1]}</g><g class="nz">${sn}</g><g class="ey">${e}<g class="pp">${P}</g></g></g></svg>`;
+  return `<svg viewBox="0 0 16 14" class="coon ${cls}" style="${st}"><g class="hd">${f}<g class="ear l">${r[0]}</g><g class="ear r">${r[1]}</g><g class="ey">${e}<g class="pp">${P}</g></g></g></svg>`;
 };
 const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%4;return['#ae99ff','#f786f4','#2cb8c5','#ffa53d'][h]};
 const av=(c,s,cls)=>c.id==='szop'?`<div class="av ${s||''}" style="background:var(--s3)">${coon(cls,'width:80%;height:auto')}</div>`:`<div class="av ${s||''}" style="background:${hue(c.name)}">${esc((c.name||'?')[0].toUpperCase())}</div>`;
@@ -643,7 +638,7 @@ function render(){const v=$('#v'),ch=cur&&CH(),keep=$('#in')?$('#in').value:'',m
     return`<div class="card" data-a="edit" data-k="${k}" data-id="${x.id}"><div class="t"><b>${esc(x[K[k].ti]||'Untitled')}</b><small>${esc(pv(k,x))}</small></div></div>`
   }).join(''):`<div class="empty" style="padding:20px"><p>Nothing here yet.</p></div>`))+'</div>'}
  $('#bar').classList.toggle('on',!!reading)}
-function docsView(){return`<p class="hint">Add a story, wiki page or notes. Szop reads it in batches and keeps running notes you can attach to a character as lore, or turn into a new character or scenario.</p><div class="row end" style="margin-bottom:12px"><button class="btn p" data-a="adddoc">Add document</button></div>`+(docs.length?docs.map(d=>{const pc=d.total?Math.round(d.idx/d.total*100):0,run=reading===d.id,dn=d.idx>=d.total;return`<div class="card" style="display:block"><div class="row" style="flex-wrap:nowrap"><div class="t" style="flex:1;min-width:0"><b>${esc(d.name)}</b><small>${(d.len/1000).toFixed(1)}k characters, ${d.total} batches</small></div><button class="ib" data-a="deldoc" data-id="${d.id}" aria-label="Delete document">${ic('x')}</button></div><div class="pg ${run?'on':''}"><i style="width:${pc}%"></i></div><div class="row" style="margin-top:10px"><span class="tag ${dn?'':'a'}">${run?`Reading ${d.idx+1} of ${d.total}`:dn?'Done':d.idx?`Paused at ${d.idx} of ${d.total}`:'Not read yet'}</span><span style="flex:1"></span>${run?'<button class="btn sm" data-a="pause">Pause</button>':dn?'':`<button class="btn sm p" data-a="read" data-id="${d.id}">${d.idx?'Resume':'Read'}</button>`}${d.notes?`<button class="btn sm" data-a="notes" data-id="${d.id}">Notes</button>`:''}</div></div>`}).join(''):E('No documents','Add a .txt, .md or .html file to get started.',''))}
+function docsView(){return`<p class="hint">Add a story, wiki, or notes file. The Mamba / Slot 2 model (or main writer if Slot 2 is offline) reads it in batches and extracts characters, lore, rules, and hooks. Send the notes to Muse to brainstorm cards and rules.</p><div class="row end" style="margin-bottom:12px"><button class="btn p" data-a="adddoc">Add document</button></div>`+(docs.length?docs.map(d=>{const pc=d.total?Math.round(d.idx/d.total*100):0,run=reading===d.id,dn=d.idx>=d.total;return`<div class="card" style="display:block"><div class="row" style="flex-wrap:nowrap"><div class="t" style="flex:1;min-width:0"><b>${esc(d.name)}</b><small>${(d.len/1000).toFixed(1)}k characters, ${d.total} batches</small></div><button class="ib" data-a="deldoc" data-id="${d.id}" aria-label="Delete document">${ic('x')}</button></div><div class="pg ${run?'on':''}"><i style="width:${pc}%"></i></div><div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><span class="tag ${dn?'':'a'}">${run?`Reading ${d.idx+1} of ${d.total}`:dn?'Done':d.idx?`Paused at ${d.idx} of ${d.total}`:'Not read yet'}</span><span style="flex:1"></span>${run?'<button class="btn sm" data-a="pause">Pause</button>':dn?'':`<button class="btn sm p" data-a="read" data-id="${d.id}">${d.idx?'Resume':'Read'}</button>`}${d.notes?`<button class="btn sm" data-a="notes" data-id="${d.id}">Notes</button><button class="btn sm p" data-a="doc2muse" data-id="${d.id}">Send to Muse</button>`:''}</div></div>`}).join(''):E('No documents','Add a .txt, .md or .html file to get started.',''))}
 function insightsView(){
   const rated=logs.filter(x=>x.rating);
   const up=rated.filter(x=>x.rating===1),dn=rated.filter(x=>x.rating===-1);
@@ -793,9 +788,18 @@ async function draft(kind,src){const b=$('#dg'),o=$('#dr');b.disabled=true;b.tex
  ctrl=null;const b2=$('#dg');if(b2){b2.disabled=false;b2.textContent='Draft with Szop';$('#dr').classList.remove('on')}}
 function split(t,N=4500){const out=[];let c='';for(const p of t.split(/\n{2,}/)){if(p.length>N){if(c)out.push(c),c='';for(let i=0;i<p.length;i+=N)out.push(p.slice(i,i+N));continue}if((c+p).length>N){out.push(c);c=''}c+=(c?'\n\n':'')+p}if(c)out.push(c);return out}
 async function readDoc(d){if(reading)return toast('Finish or pause the current document first.');reading=d.id;rctrl=new AbortController();render();const parts=split(await raw(d.id)||'');d.total=parts.length;
- try{while(d.idx<d.total&&reading===d.id){const q=`You are reading a long document in batches to build story notes for a roleplay. Current notes:\n${d.notes||'(none yet)'}\n\nNew passage (${d.idx+1} of ${d.total}):\n${parts[d.idx]}\n\nRewrite the notes to include what matters from the new passage: characters (traits, looks, voice), relationships, places, rules of the world, key events and tone. Keep it under 350 words as short bullet points. Output only the notes.`;
-  const o=await llm([{role:'user',content:q}],{signal:rctrl.signal,m:700,t:.3});if(o)d.notes=o;d.idx++;save();if(!cur)render()}}catch(e){if(e.name!=='AbortError')toast('Reading stopped: '+e.message)}
- const fin=d.idx>=d.total;reading=null;rctrl=null;save();if(fin)toast('Finished reading '+d.name);if(!cur)render();else setBusy(busy)}
+ try{while(d.idx<d.total&&reading===d.id){const q=`You are extracting roleplay material from a document in batches. Current notes:\n${d.notes||'(none yet)'}\n\nNew passage (${d.idx+1} of ${d.total}):\n${parts[d.idx]}\n\nUpdate the notes with anything useful for roleplay: named characters (traits, looks, voice), relationships, locations, world rules, plot hooks, tone. Short bullet points only, under 350 words. Output only the notes.`;
+  // Prefer Slot 2 / Mamba daemon when running; falls back to main writer
+  const o=await llmDaemon([{role:'user',content:q}],{signal:rctrl.signal,m:700,t:.3});if(o)d.notes=o;d.idx++;save();if(!cur)render()}}catch(e){if(e.name!=='AbortError')toast('Reading stopped: '+e.message)}
+ const fin=d.idx>=d.total;reading=null;rctrl=null;save();if(fin){toast('Finished reading '+d.name+' — send notes to Muse when ready');}if(!cur)render();else setBusy(busy)}
+async function sendDocToMuse(d){
+  const notes=(d.notes||'').trim();
+  if(!notes){toast('No notes yet — read the document first');return}
+  const prompt=`I uploaded a document ("${d.name}"). Here are the extracted roleplay notes:\n\n${notes}\n\nHelp me brainstorm from this: suggest characters, lore entries, style rules, and scenario hooks I could save. Ask me what I want to focus on first.`;
+  muse.msgs=[{role:'assistant',content:MUSEHI},{role:'user',content:prompt},{role:'assistant',content:''}];
+  save();cur='muse';close();
+  run(muse);
+}
 const sheet=h=>{$('#sh').innerHTML='<div class="grab"></div>'+h;$('#ss').classList.add('open')};
 const close=()=>{$('#ss').classList.remove('open');if(ctrl&&!busy)ctrl.abort()};
 const F=(id,l,v,ta)=>`<label class="f">${l}${ta?`<textarea id="${id}">${esc(v)}</textarea>`:`<input id="${id}" value="${esc(v)}">`}</label>`;
@@ -1020,7 +1024,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='read')readDoc(dc())
  else if(a==='pause'){rctrl&&rctrl.abort()}
  else if(a==='deldoc'){if(reading===id){rctrl.abort();reading=null}docs=docs.filter(x=>x.id!==id);raw(id,null);save();render()}
- else if(a==='notes'){const d=dc();sheet(`<h2>${esc(d.name)}</h2><p class="hint">${d.idx<d.total?`Partial: ${d.idx} of ${d.total} batches read. `:''}Edit the notes freely.</p><label class="f"><textarea id="dn" style="min-height:240px;font:15px/22px var(--read)">${esc(d.notes)}</textarea></label><div class="row"><button class="btn" data-a="dlore" data-id="${id}">Attach as lore</button><button class="btn" data-a="dcard" data-id="${id}" data-k="char">Draft a character</button><button class="btn" data-a="dcard" data-id="${id}" data-k="scen">Draft a scenario</button><span style="flex:1"></span><button class="btn p" data-a="dsave" data-id="${id}">Save</button></div>`)}
+ else if(a==='notes'){const d=dc();sheet(`<h2>${esc(d.name)}</h2><p class="hint">${d.idx<d.total?`Partial: ${d.idx} of ${d.total} batches read. `:''}Edit the notes freely, then send them to Muse to brainstorm.</p><label class="f"><textarea id="dn" style="min-height:240px;font:15px/22px var(--read)">${esc(d.notes)}</textarea></label><div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn" data-a="dlore" data-id="${id}">Attach as lore</button><button class="btn" data-a="dcard" data-id="${id}" data-k="char">Draft a character</button><button class="btn" data-a="dcard" data-id="${id}" data-k="scen">Draft a scenario</button><button class="btn p" data-a="doc2muse" data-id="${id}">Send to Muse</button><span style="flex:1"></span><button class="btn" data-a="dsave" data-id="${id}">Save</button></div>`)}
+ else if(a==='doc2muse'){const d=dc();if($('#dn'))d.notes=$('#dn').value;save();sendDocToMuse(d)}
  else if(a==='dsave'){dc().notes=$('#dn').value;save();close()}
  else if(a==='dlore'){const d=dc();d.notes=$('#dn').value;save();pickLore(d)}
  else if(a==='dcard'){const d=dc();d.notes=$('#dn').value;save();editor(k,blank(k));draft(k,(k==='char'?'Story notes about a world and its characters. Build the card around the most interesting character, or a narrator if none stands out.':'Story notes about a world and its characters. Build a scenario around its most compelling situation.')+'\n\n'+d.notes)}

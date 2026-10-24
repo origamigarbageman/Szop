@@ -15,6 +15,8 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -48,6 +50,8 @@ class MainActivity : Activity() {
     private var pickingEmbed = false
     private lateinit var msg: TextView
     private lateinit var web: WebView
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val REQ_WEB_FILE = 42
     private lateinit var prefs: SharedPreferences
     private val wwwDir get() = File(filesDir, "www")
     private val logBuf = StringBuilder()
@@ -98,6 +102,37 @@ class MainActivity : Activity() {
                         return true
                     }
                     return false
+                }
+            }
+            // Required for <input type="file"> (Add document) inside the WebView
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView?,
+                    callback: ValueCallback<Array<Uri>>?,
+                    params: FileChooserParams?
+                ): Boolean {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = callback
+                    val intent = try {
+                        params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                    } catch (_: Exception) {
+                        Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                    }
+                    return try {
+                        startActivityForResult(intent, REQ_WEB_FILE)
+                        true
+                    } catch (e: Exception) {
+                        Log.e("szop", "file chooser failed", e)
+                        filePathCallback?.onReceiveValue(null)
+                        filePathCallback = null
+                        false
+                    }
                 }
             }
             clearCache(true)
@@ -190,6 +225,17 @@ class MainActivity : Activity() {
 
     @Deprecated("plain Activity")
     override fun onActivityResult(r: Int, c: Int, d: Intent?) {
+        // WebView <input type="file"> (documents)
+        if (r == REQ_WEB_FILE) {
+            val cb = filePathCallback
+            filePathCallback = null
+            val uris = if (c == RESULT_OK && d != null) {
+                WebChromeClient.FileChooserParams.parseResult(c, d)
+                    ?: d.data?.let { arrayOf(it) }
+            } else null
+            cb?.onReceiveValue(uris)
+            return
+        }
         val u = d?.data
         if (r != 1 || c != RESULT_OK || u == null) {
             if (pickingDaemon || pickingEmbed) {
