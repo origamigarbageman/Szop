@@ -1,0 +1,7 @@
+# Optional GBNF for physical-state daemon.
+# Forces a compact multi-line state summary rather than free-form prose.
+# llama-server loads this via --grammar-file when the asset is present.
+
+root ::= line (nl line){1,6}
+line ::= [^\n]{8,120}
+nl ::= "\n"

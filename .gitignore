@@ -1,0 +1,4 @@
+.gradle/
+build/
+android/app/src/main/assets/
+android/app/src/main/jniLibs/

@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#14161c">
+<title>Szop</title>
+<meta name="application-name" content="Szop">
+<meta name="szop-build" content="15">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14161c;--s1:#1b1f27;--s2:#232834;--s3:#2f3646;--fg:#f4f5f8;--fg2:rgba(255,255,255,.64);--fg3:rgba(255,255,255,.4);--line:rgba(255,255,255,.1);--pink:#f786f4;--purple:#ae99ff;--leaf:#78a929;--cyan:#2cb8c5;--amber:#ffa53d;--red:#f76964;--grad:linear-gradient(135deg,var(--purple),var(--pink));--rn-md:.6rem;--rn-lg:.75rem;--pill:9999px;--ease:cubic-bezier(.22,1,.36,1);
+--ui:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--head:"Jura","Avenir Next",Futura,var(--ui);--read:"Fraunces",Georgia,"Times New Roman",serif}
+@keyframes aiShimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+@keyframes aiPulse{0%,100%{opacity:.4;transform:scale(.98)}50%{opacity:1;transform:scale(1)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes twL{0%,86%,100%{transform:none}88%{transform:rotate(-16deg)}90%{transform:none}92%{transform:rotate(-11deg)}94%{transform:none}}
+@keyframes twR{0%,90%,100%{transform:none}92%{transform:rotate(16deg)}95%{transform:none}}
+@keyframes look{0%{transform:none}28%{transform:translateX(-1px)}42%{transform:none}58%{transform:translateX(1px)}74%{transform:none}}
+@keyframes tilt{0%,64%,100%{transform:none}66%,76%{transform:rotate(5deg) translateY(.2px)}78%{transform:none}}
+@keyframes sniff{0%,56%,100%{transform:none}58%,68%{transform:translateY(.4px)}62%{transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/22px var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;transition:background .12s ease,scale .08s ease,filter .12s}
+button:active{scale:.96}button:hover{filter:brightness(1.1)}button:disabled{cursor:default;filter:none}
+:focus-visible{outline:0;border-color:var(--purple)!important;box-shadow:0 0 0 3px rgba(174,153,255,.2)}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
+.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.top{flex:none;display:flex;align-items:center;gap:6px;min-height:calc(54px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0 14px;border-bottom:1px solid var(--line);position:relative}
+.top.c{padding-left:6px}.top h1{flex:1;font-size:22px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:var(--rn-lg);color:var(--fg2);flex:none}.ib:hover{background:rgba(255,255,255,.06);color:var(--fg)}.ib svg{width:20px;height:20px}
+.bar{position:absolute;left:0;right:0;bottom:-1px;height:3px;opacity:0;background:linear-gradient(90deg,rgba(120,169,41,.1),rgba(120,169,41,.8) 50%,rgba(120,169,41,.1));background-size:200% 100%;animation:aiShimmer 1.8s ease-in-out infinite;transition:opacity .2s}.bar.on{opacity:1}
+.view{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 20px}.wrap{max-width:720px;margin:0 auto}
+.nav{flex:none;display:flex;border-top:1px solid var(--line);background:var(--s1);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;height:50px;justify-content:center;border-radius:var(--rn-lg);font-size:11px;font-weight:500;color:var(--fg3)}.nav button svg{width:22px;height:22px}.nav .on{color:var(--pink)}
+.btn{height:38px;padding:0 16px;border-radius:var(--pill);border:1px solid var(--line);background:var(--s2);font-size:14px;font-weight:500;white-space:nowrap}
+.btn.p{background:var(--grad);color:#1a1026;border-color:transparent;font-weight:600}.btn.sm{height:32px;padding:0 12px;font-size:13px}.btn.r{color:var(--red)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;scrollbar-width:none}.chips .btn{height:32px;font-size:13px;flex:none}.chips .on{background:rgba(247,134,244,.14);border-color:var(--pink);color:var(--pink)}
+.card{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:10px;border-radius:var(--rn-lg);background:var(--s1);border:1px solid var(--line);animation:rise .25s var(--ease)}
+.card .t{flex:1;min-width:0}.card b{display:block;font-family:var(--head);font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{color:var(--fg2);font-size:13px;line-height:18px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row.end{justify-content:flex-end}.col{flex-direction:column;align-items:stretch}
+.av{flex:none;width:46px;height:46px;border-radius:var(--rn-lg);display:grid;place-items:center;font:700 20px var(--head);color:#14161c}.av.s{width:30px;height:30px;font-size:14px;border-radius:var(--rn-md)}
+.empty{text-align:center;padding:36px 16px;color:var(--fg2)}.empty svg.coon{margin:0 auto 14px;width:112px;height:98px;animation:bob 3s ease-in-out infinite}.empty h2{color:var(--fg);font-size:24px;margin-bottom:6px}.empty p{margin:0 0 16px}
+.coon{shape-rendering:crispEdges;stroke:none;overflow:visible}.coon g{transform-box:fill-box}.hd,.ear{transform-origin:50% 100%}.ey{transform-origin:50% 50%}
+.live .hd{animation:tilt 13s infinite}.live .ear.l{animation:twL 7s infinite}.live .ear.r{animation:twR 10s infinite}.live .ey{animation:blink 4.5s infinite}.live .pp{animation:look 8s steps(1) infinite}.live .nz{animation:sniff 6s steps(1) infinite}
+.live.think .pp{animation-duration:2.2s}.live.think .ear.l{animation-duration:2.4s}.live.think .ear.r{animation-duration:3.1s}
+.pg{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:8px}.pg i{display:block;height:100%;width:0;background:var(--grad);border-radius:3px;transition:width .3s}
+.pg.on i{background:linear-gradient(90deg,rgba(120,169,41,.5),#78a929 50%,rgba(120,169,41,.5));background-size:200% 100%;animation:aiShimmer 1.8s ease-in-out infinite}
+#dr:not(.on){visibility:hidden}#dr i{width:100%}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:var(--pill);background:rgba(44,184,197,.14);color:var(--cyan)}.tag.a{background:rgba(255,165,61,.14);color:var(--amber)}
+.msgs{display:flex;flex-direction:column;gap:18px;max-width:720px;margin:0 auto}
+.m{animation:rise .25s var(--ease);overflow-wrap:anywhere}.m.u{align-self:flex-end;max-width:86%;padding:10px 14px;border-radius:18px 18px 4px 18px;background:rgba(174,153,255,.16);border:1px solid rgba(174,153,255,.25);font:16px/25px var(--read)}.m.u p{margin:0 0 8px}.m.u p:last-of-type{margin:0}
+.who{display:flex;align-items:center;gap:8px;font:700 14px var(--head);color:var(--fg2);margin-bottom:6px}
+.body{font:16.5px/27px var(--read);color:var(--fg2)}.body p{margin:0 0 12px}.body p:last-child{margin:0}.body em{color:var(--fg3);font-style:italic}.say{color:var(--fg)}
+.m textarea{width:100%;min-height:90px;background:var(--s2);border:1px solid var(--line);border-radius:var(--rn-md);padding:10px;font:16px/24px var(--read);resize:vertical;outline:0;margin-bottom:6px}
+.acts{display:flex;margin:2px 0 0 -8px;align-items:center;flex-wrap:wrap;gap:2px}.m.u .acts{justify-content:flex-end;margin:2px -8px 0 0}.acts .ib{width:32px;height:32px}.acts svg{width:16px;height:16px}
+.acts .rate{width:32px;height:32px;border-radius:var(--rn-lg);color:var(--fg3);display:inline-grid;place-items:center;font-size:15px}.acts .rate.on-up{color:var(--leaf);background:rgba(120,169,41,.15)}.acts .rate.on-dn{color:var(--red);background:rgba(247,105,100,.15)}
+.save{margin-top:10px;padding:10px;border-radius:var(--rn-lg);background:rgba(174,153,255,.08);border:1px solid rgba(174,153,255,.25)}.save .sec{margin-bottom:8px}
+.phys{margin-top:8px;padding:8px 12px;border-radius:var(--rn-md);background:rgba(44,184,197,.08);border:1px solid rgba(44,184,197,.25);font:13px/18px var(--ui);color:var(--fg2)}.phys b{color:var(--cyan)}
+.think{display:inline-flex;align-items:center;gap:8px;font:14px var(--ui);color:var(--leaf);animation:aiPulse 2s cubic-bezier(.4,0,.6,1) infinite}
+.err{padding:10px 14px;border-radius:var(--rn-lg);border:1px solid rgba(247,105,100,.4);color:var(--red);font:14px/20px var(--ui);margin-top:8px}
+.dock{flex:none;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.comp{max-width:720px;margin:0 auto;display:flex;align-items:flex-end;gap:4px;padding:6px 6px 6px 8px;border-radius:26px;background:var(--s2);border:1px solid var(--line);transition:border-color .15s ease,box-shadow .15s ease}
+.comp:focus-within{border-color:var(--purple);box-shadow:0 0 0 3px rgba(174,153,255,.2)}
+.comp textarea{flex:1;min-width:0;resize:none;border:0;outline:0;background:none;font:16px/24px var(--read);padding:8px 4px;max-height:150px}.comp textarea:focus-visible{box-shadow:none}
+.send{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#1a1026}.send:disabled{background:var(--s3);color:var(--fg3)}.send svg{width:18px;height:18px;stroke-width:2.2}
+.ss{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .2s}.ss.open{opacity:1;pointer-events:auto}
+.sheet{width:100%;max-width:560px;max-height:90dvh;overflow-y:auto;padding:8px 18px calc(18px + env(safe-area-inset-bottom));border-radius:var(--rn-lg) var(--rn-lg) 0 0;background:var(--s1);border:1px solid var(--line);border-bottom:0;transform:translateY(24px);transition:transform .3s var(--ease)}.ss.open .sheet{transform:none}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--s3);margin:4px auto 12px}.sheet h2{font-size:21px;margin-bottom:12px}
+.f{display:block;margin-bottom:12px;font-size:13px;color:var(--fg2)}.f input,.f textarea,.f select,.in{display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--rn-md);background:rgba(255,255,255,.05);font:15px/22px var(--ui);outline:0;transition:border-color .15s ease,box-shadow .15s ease}.f select option{background:var(--s2)}.f textarea{min-height:76px;resize:vertical}.f input[type=range]{padding:0;border:0;background:none;accent-color:var(--pink)}.f b{float:right;color:var(--fg)}
+.hint{font-size:13px;color:var(--fg3);margin:0 0 12px}.sec{font:700 14px var(--head);color:var(--purple);margin-bottom:8px}
+.ai{padding:12px;border-radius:var(--rn-lg);background:rgba(174,153,255,.08);border:1px solid rgba(174,153,255,.25);margin-bottom:14px}.ai .in{margin:0 0 8px}
+.ck{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border-radius:var(--rn-md);border:1px solid var(--line);font-size:14px}.ck input{accent-color:var(--pink);width:18px;height:18px;margin:0}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;max-width:90vw;padding:9px 16px;border-radius:var(--pill);background:var(--s3);border:1px solid var(--line);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+ <header class="top" id="tp"><button class="ib" id="back" hidden data-a="back"></button><h1 id="ttl"></h1><span id="hb"></span><div class="bar" id="bar"></div></header>
+ <main class="view" id="v"></main>
+ <footer id="ft"></footer>
+</div>
+<div class="ss" id="ss"><div class="sheet" id="sh"></div></div>
+<div class="toast" id="to"></div>
+<input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
+<script>
+const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=15;
+console.info('[Szop] UI build', window.__SZOP_BUILD__);
+// If this page were ever served by Kojot, abort and show a hard error
+if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
+  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 15+.</p></body>';
+  throw new Error('Szop refused to run on Kojot port');
+}
+const ld=(k,d)=>{try{return J.parse(LS.getItem('sz.'+k))??d}catch{return d}};
+const DEFSYS='You are a skilled roleplay partner. Write only {{char}}\'s next reply. Use *asterisks* for actions and narration, plain "quoted" text for speech. Never speak, act or decide for {{user}}. Stay in character, keep scenes vivid, and move the story forward in 1-3 short paragraphs.';
+const CSYS='You are Szop, a playful raccoon muse who helps the user brainstorm roleplay material. Chat naturally and offer ideas. When the user asks you to write a character, scenario, system prompt or script, write it with each label at the start of its own line. Character: Name:, Tagline:, Persona:, Scenario:, First message:, Example dialogue:. Scenario: Title:, Setting:, Opening:. System prompt: Name:, Content:. Script: Name:, Content:. Keep chatter outside the labelled block short.';
+const SZOP={id:'szop',name:'Szop',tagline:'A scavenger-bard raccoon who guides you through the stories you build.',persona:'Szop is a quick-witted raccoon who collects stories the way others collect coins. Charming, a little sticky-fingered, fiercely loyal. Speaks with playful flourish and loves a good plot twist. Wears a patched travelling coat full of pockets, each holding a trinket with a tale.',scenario:'{{user}} meets Szop at a lantern-lit night market where stories are traded like goods.',greeting:'*A masked face pops out from behind a stall of mismatched teapots, paws already full of something shiny.*\n\n"Ah, a fresh pair of ears! Name your tale, friend. Or hand me a character and I\'ll start digging for the good parts."',examples:'',lore:''};
+const MUSE={id:'szop',name:'Szop, muse'},MUSEHI='*Szop tucks a pencil behind one ear.*\n\n"Tell me what to brew: a character, a scenario, a system prompt or a script. Ask, and I\'ll write it out so you can save it with one tap."';
+// entity kinds shared by the editor, library and muse
+const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','Name'],['tagline','Tagline'],['persona','Persona',1],['scenario','Default scenario',1],['greeting','First message',1],['examples','Example dialogue',1],['lore','Lore and notes (always sent to the model)',1]]},
+ scen:{k:'scens',ti:'title',pv:'setting',nw:'New scenario',f:[['title','Title'],['setting','Setting and premise',1],['opening','Opening narration (shown before the first message)',1]]},
+ prompt:{k:'prompts',ti:'name',pv:'content',nw:'New prompt',f:[['name','Name'],['content','Instruction sent with every message',1]]},
+ script:{k:'scripts',ti:'name',pv:'content',nw:'New script',f:[['name','Name'],['content','Plain beats OR JavaScript. Start with //js for code. APIs: context.state, .private, .inject, .embed, .searchLore, .toast, .pick, .onReply, …',1]]},
+ pack:{k:'packs',ti:'name',pv:'description',nw:'New pack',f:[['name','Name'],['description','Description']]},
+ rule:{k:'rules',ti:'text',pv:'source',nw:'New style rule',f:[['text','Rule (short guidance the Muse will follow)',1],['source','Source']]},
+ lorebook:{k:'lorebooks',ti:'name',pv:'description',nw:'New lorebook',f:[['name','Name'],['description','Description']]}};
+const D={chars:ld('chars',null)||[SZOP],scens:ld('scens',[]),prompts:ld('prompts',[]),scripts:ld('scripts',[]),packs:ld('packs',[]),rules:ld('rules',[]),lorebooks:ld('lorebooks',[])};
+let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:9000,user:'You',me:'',sys:DEFSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',...ld('cfg',{})};
+// HARD: never talk to Kojot ports 8080–8082 for local inference
+;(function(){
+  const bad = (u)=>/:808[012](?:\/|$)/.test(u||'') || /localhost:808[012]/.test(u||'');
+  if(!cfg.cloud && bad(cfg.url)) cfg.url='http://127.0.0.1:9180';
+  if(bad(cfg.embedUrl)) cfg.embedUrl='http://127.0.0.1:9182';
+  // Strip accidental 8080 saved from old builds even mid-session
+  try{ if(!cfg.cloud && bad(localStorage.getItem('sz.cfg')&&JSON.parse(localStorage.getItem('sz.cfg')).url)){ /* fixed above via cfg */ } }catch{}
+})();
+let chats=ld('chats',[]),docs=ld('docs',[]),logs=ld('logs',[]),muse=ld('muse',null)||{id:'muse',cid:'muse',msgs:[{role:'assistant',content:MUSEHI}]},tab='chats',sub='scens',cur=null,busy=false,ctrl=null,live=null,reading=null,rctrl=null,ed=null;
+const save=()=>{try{LS.setItem('sz.cfg',J.stringify(cfg));for(const k in D)LS.setItem('sz.'+k,J.stringify(D[k]));LS.setItem('sz.chats',J.stringify(chats));LS.setItem('sz.docs',J.stringify(docs));LS.setItem('sz.logs',J.stringify(logs.slice(-500)));LS.setItem('sz.muse',J.stringify(muse))}catch{toast('Storage is full. Export a backup and delete old chats.')}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast=t=>{const e=$('#to');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)};
+const I={chat:'<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.6a3.5 3.5 0 010 6.8M18 14.2a6.5 6.5 0 013.5 5.8"/>',lib:'<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3.7 1-3.5 14-3.7-1z"/>',muse:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',back:'<path d="M15 5l-7 7 7 7"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',redo:'<path d="M20 11a8 8 0 10-2.3 6M20 4v7h-7"/>',edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',up:'<path d="M12 19V5M5 12l7-7 7 7"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/>',scene:'<path d="M4 5h16v14H4zM4 9h16M9 5v4M15 5v4"/>',rew:'<path d="M3 12a9 9 0 109-9M3 4v5h5"/>',thumb:'<path d="M7 11v8a1 1 0 001 1h7.5a2 2 0 001.9-1.4l1.8-5.4A1.5 1.5 0 0018 11h-4.2l.7-3.2A2 2 0 0013 5.5L9 11H7zM4 11v9"/>'};
+const ic=(n,c='')=>`<svg viewBox="0 0 24 24" class="${c}">${I[n]}</svg>`;
+// voxel raccoon: left half is mirrored, parts are grouped so they can move
+const MAP=['..dd....','.dggd...','.dgggggg','dggggggg','dggggggg','ggddddww','gdwwwdww','gdddddww','ggggggww','gggggwww','.ggwwwwn','.ggwwwww','..gggwww','...ggggg'],COL={g:'#bbbfc4',d:'#343b4b',w:'#f2f3f5',k:'#14161c',n:'#f786f4'};
+const coon=(cls='',st='')=>{let f='',e='',n='',r=['',''];MAP.forEach((row,y)=>{[...(row+[...row].reverse().join(''))].forEach((ch,x)=>{if(ch==='.')return;const q=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${COL[ch]}"/>`;
+ if(y<2)r[x<8?0:1]+=q;else if(ch==='n')n+=q;else if(y===6&&ch==='w'&&(x<5||x>10))e+=q;else f+=q})});
+ const P=`<rect x="3" y="6" width="1.02" height="1.02" fill="${COL.k}"/><rect x="12" y="6" width="1.02" height="1.02" fill="${COL.k}"/>`;
+ return`<svg viewBox="0 0 16 14" class="coon ${cls}" style="${st}"><g class="hd">${f}<g class="ear l">${r[0]}</g><g class="ear r">${r[1]}</g><g class="nz">${n}</g><g class="ey">${e}<g class="pp">${P}</g></g></g></svg>`};
+const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%4;return['#ae99ff','#f786f4','#2cb8c5','#ffa53d'][h]};
+const av=(c,s,cls)=>c.id==='szop'?`<div class="av ${s||''}" style="background:var(--s3)">${coon(cls,'width:80%;height:auto')}</div>`:`<div class="av ${s||''}" style="background:${hue(c.name)}">${esc((c.name||'?')[0].toUpperCase())}</div>`;
+const db=new Promise(r=>{const q=indexedDB.open('szop',1);q.onupgradeneeded=()=>q.result.createObjectStore('raw');q.onsuccess=()=>r(q.result)});
+const raw=async(id,v)=>{const d=await db;return new Promise(r=>{const o=d.transaction('raw',v===undefined?'readonly':'readwrite').objectStore('raw'),q=v===undefined?o.get(id):v===null?o.delete(id):o.put(v,id);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
+
+const POWER_PRESETS={
+  aura_moe_rp:{label:'Aura-MoE / Llama-3 Creative (ERP)',t:0.95,min_p:0.06,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.8,dry_base:1.75,dry_len:2,dry_range:2048,desc:'Unlocks rich vocabulary via Min-P while DRY suppresses purple-prose repetition loops.'},
+  mamba_ssm:{label:'Mamba / SSM (MambaHermes / Falcon)',t:0.85,min_p:0.05,top_p:0.95,top_k:40,rep_pen:1.10,dry_mult:0.5,dry_base:1.75,dry_len:3,dry_range:1024,desc:'Gentle repetition penalty tuned for SSM state transitions; prevents associative fixation.'},
+  qwen_coder:{label:'Qwen 2.5/3.5 / MiMo (Code & Structure)',t:0.20,min_p:0.02,top_p:0.80,top_k:40,rep_pen:1.00,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,desc:'Deterministic, low-entropy sampling for strict syntax and valid tool execution.'},
+  chaotic_muse:{label:'Chaotic Scratchpad (TinyDolphin / StableLM 3B)',t:1.10,min_p:0.08,top_p:1.0,top_k:0,rep_pen:1.15,dry_mult:1.2,dry_base:1.75,dry_len:2,dry_range:1024,desc:'High entropy for unexpected brainstorm ideas; aggressive DRY prevents immediate sentence looping.'}
+};
+function applyPreset(key){
+  const p=POWER_PRESETS[key];
+  if(!p){const d=$('#preset-desc');if(d)d.textContent='Select a preset or fine-tune individual sliders below.';return}
+  cfg.preset=key;
+  const set=(id,oid,v)=>{const e=$(id),o=$(oid);if(e)e.value=v;if(o)o.textContent=v};
+  set('#s-t','#o-t',p.t); set('#s-minp','#o-minp',p.min_p); set('#s-topp','#o-topp',p.top_p);
+  set('#s-topk','#o-topk',p.top_k); set('#s-reppen','#o-reppen',p.rep_pen);
+  set('#s-drym','#o-drym',p.dry_mult); set('#s-drylen','#o-drylen',p.dry_len);
+  if(p.dry_base!=null) set('#s-dryb','#o-dryb',p.dry_base);
+  if(p.dry_range!=null) set('#s-dryr','#o-dryr',p.dry_range);
+  const d=$('#preset-desc'); if(d) d.textContent=p.desc||'';
+}
+
+const CLOUD_PRESETS=[
+  {id:'openrouter',label:'OpenRouter',url:'https://openrouter.ai/api/v1',hint:'openai/gpt-4o, anthropic/claude-sonnet-4, …'},
+  {id:'groq',label:'Groq',url:'https://api.groq.com/openai/v1',hint:'llama-3.3-70b-versatile, …'},
+  {id:'together',label:'Together',url:'https://api.together.xyz/v1',hint:'meta-llama/…'},
+  {id:'fireworks',label:'Fireworks',url:'https://api.fireworks.ai/inference/v1',hint:'accounts/fireworks/models/…'},
+  {id:'openai',label:'OpenAI',url:'https://api.openai.com/v1',hint:'gpt-4o, o3-mini, …'},
+  {id:'custom',label:'Custom OpenAI-compatible',url:'',hint:'Any /v1 base URL'}
+];
+function writerBase(){
+  if(cfg.cloud) return (cfg.cloudUrl||'https://openrouter.ai/api/v1').replace(/\/$/,'');
+  let u=(cfg.url||'http://127.0.0.1:9180').replace(/\/$/,'');
+  // Refuse Kojot ports even if user typed them in Settings
+  if(/:808[012]$/.test(u)||/:808[012]\//.test(u)){ console.warn('[Szop] blocked Kojot port in writer URL',u); u='http://127.0.0.1:9180'; cfg.url=u; }
+  return u.endsWith('/v1')?u:u+'/v1';
+}
+function writerHeaders(){
+  const h={'Content-Type':'application/json'};
+  if(cfg.cloud && cfg.apiKey) h['Authorization']='Bearer '+cfg.apiKey;
+  // OpenRouter optional rankings headers (harmless elsewhere)
+  if(cfg.cloud && (cfg.cloudUrl||'').includes('openrouter')){
+    h['HTTP-Referer']='https://szop.local';
+    h['X-Title']='Szop';
+  }
+  return h;
+}
+async function llm(msgs,o={}){
+  const base=writerBase();
+  const body={
+    stream:true,
+    messages:msgs,
+    max_tokens:o.m??cfg.m,
+    temperature:o.t??cfg.t,
+    min_p:o.min_p??cfg.min_p??0.05,
+    top_p:o.top_p??cfg.top_p??1.0,
+    top_k:o.top_k??cfg.top_k??0,
+    repeat_penalty:o.rep_pen??cfg.rep_pen??1.05,
+    dry_multiplier:o.dry_mult??cfg.dry_mult??0.0,
+    dry_base:o.dry_base??cfg.dry_base??1.75,
+    dry_allowed_length:o.dry_len??cfg.dry_len??2,
+    dry_penalty_last_n:o.dry_range??cfg.dry_range??2048
+  };
+  if(cfg.cloud){
+    if(!cfg.apiKey) throw Error('Cloud Writer is on but no API key is set.');
+    if(cfg.cloudModel) body.model=cfg.cloudModel;
+    else throw Error('Set a cloud model id (e.g. openai/gpt-4o).');
+    // Cloud providers often reject unknown llama.cpp-only fields
+    delete body.min_p; delete body.top_k; delete body.repeat_penalty;
+    delete body.dry_multiplier; delete body.dry_base; delete body.dry_allowed_length; delete body.dry_penalty_last_n;
+  }
+  const r=await fetch(base+'/chat/completions',{method:'POST',headers:writerHeaders(),signal:o.signal,body:J.stringify(body)});
+  if(!r.ok){
+    let detail='';
+    try{const j=await r.json();detail=(j.error&&(j.error.message||j.error))||J.stringify(j).slice(0,200)}catch{}
+    throw Error('HTTP '+r.status+(detail?': '+detail:''));
+  }
+  const rd=r.body.getReader(),dc=new TextDecoder();let b='',out='';
+  for(;;){const{done,value}=await rd.read();if(done)break;b+=dc.decode(value,{stream:true});let i;while((i=b.indexOf('\n'))>=0){const l=b.slice(0,i).trim();b=b.slice(i+1);if(!l.startsWith('data:'))continue;const d=l.slice(5).trim();if(d==='[DONE]')continue;try{const t=J.parse(d).choices[0].delta.content;if(t){out+=t;o.on&&o.on(out)}}catch{}}}return out.trim()}
+const mac=(t,c)=>(t||'').replace(/{{char}}/gi,c?c.name:'').replace(/{{user}}/gi,cfg.user);
+const C=id=>id==='muse'?MUSE:D.chars.find(c=>c.id===id),CH=()=>cur==='muse'?muse:chats.find(c=>c.id===cur),byId=(k,id)=>D[k].find(x=>x.id===id);
+/* ===== Script runtime + embeddings ===== */
+const _embCache = new Map(); // text -> Float32Array
+let _embedWarm = false;
+async function ensureEmbedServer(){
+  if(_embedWarm) return true;
+  if(!window.SzopNative) return false;
+  try{
+    if(SzopNative.embedReady && SzopNative.embedReady()){ _embedWarm = true; return true; }
+    if(cfg.embedLazy) SzopNative.startEmbedJs();
+    for(let i=0;i<40;i++){
+      await new Promise(r=>setTimeout(r,400));
+      if(SzopNative.embedReady && SzopNative.embedReady()){ _embedWarm = true; return true; }
+      // also probe health
+      try{
+        const h = await fetch((cfg.embedUrl||'http://127.0.0.1:9182').replace(/\/$/,'')+'/health',{signal:AbortSignal.timeout(500)});
+        if(h.ok){ _embedWarm = true; return true; }
+      }catch{}
+    }
+  }catch(e){ console.warn('ensureEmbed', e); }
+  return false;
+}
+async function embedText(t){
+  t = String(t||'').trim(); if(!t) return null;
+  if(_embCache.has(t)) return _embCache.get(t);
+  // Prefer dedicated embed server (nomic); fall back to main model
+  const bases = [];
+  if(cfg.embedUrl) bases.push(cfg.embedUrl.replace(/\/$/,''));
+  bases.push(cfg.url.replace(/\/$/,''));
+  if(cfg.embedUrl && cfg.embedUrl.includes('8082')) await ensureEmbedServer();
+  for(const base of bases){
+    try{
+      const r = await fetch(base+'/v1/embeddings',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: J.stringify({input: t, model:'local'})
+      });
+      if(!r.ok) throw Error('HTTP '+r.status);
+      const j = await r.json();
+      const v = j.data && j.data[0] && j.data[0].embedding;
+      if(!v) throw Error('no embedding');
+      const a = Float32Array.from(v);
+      if(_embCache.size > 200) _embCache.clear();
+      _embCache.set(t, a);
+      return a;
+    }catch(e){ console.warn('embed via', base, e); }
+  }
+  return null;
+}
+function cosine(a,b){
+  if(!a||!b||a.length!==b.length) return 0;
+  let dot=0,na=0,nb=0;
+  for(let i=0;i<a.length;i++){dot+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i]}
+  return (na&&nb) ? dot/(Math.sqrt(na)*Math.sqrt(nb)) : 0;
+}
+function loadScriptState(chatId){try{return J.parse(LS.getItem('sz.scriptstate.'+chatId))||{}}catch{return{}}}
+function saveScriptState(chatId,st){try{LS.setItem('sz.scriptstate.'+chatId,J.stringify(st))}catch{}}
+function loadPrivate(chatId){try{return J.parse(LS.getItem('sz.scriptpriv.'+chatId))||{}}catch{return{}}}
+function savePrivate(chatId,st){try{LS.setItem('sz.scriptpriv.'+chatId,J.stringify(st))}catch{}}
+function loadGlobal(){try{return J.parse(LS.getItem('sz.scriptglobal'))||{}}catch{return{}}}
+function saveGlobal(st){try{LS.setItem('sz.scriptglobal',J.stringify(st))}catch{}}
+
+// lore entries: character lore + plain pack scripts + enabled lorebook entries
+function collectLoreEntries(c,ch,scriptList){
+  const out=[];
+  if(c.lore) out.push({id:'char-lore', text:c.lore, source:'character', keys:'', always:true, priority:0});
+  for(const sc of scriptList||[]){
+    if(sc.content && !/^\s*(\/\/\s*js|\/\*\s*js\s*\*|\"use\s+(js|advanced|worker)\")/i.test(sc.content))
+      out.push({id:sc.id||sc.name, text:sc.content, source:'script:'+(sc.name||''), keys:'', always:false, priority:0});
+  }
+  for(const book of (D.lorebooks||[])){
+    if(book.enabled===0) continue;
+    for(const e of (book.entries||[])){
+      if(e.enabled===0 || !(e.content||'').trim()) continue;
+      out.push({
+        id: e.id||uid(),
+        text: e.content,
+        source: 'lorebook:'+(book.name||''),
+        keys: e.keys||'',
+        always: !!e.always,
+        priority: +e.priority||0
+      });
+    }
+  }
+  return out;
+}
+
+/** Keyword-triggered lore: scan recent user text for keys (comma-separated). */
+function keywordLoreHits(pool, query, max=6){
+  const q = (query||'').toLowerCase();
+  const hits = [];
+  for(const e of pool){
+    if(e.always){ hits.push({...e, score:1, how:'always'}); continue; }
+    const keys = String(e.keys||'').split(/[,;|/]+/).map(k=>k.trim().toLowerCase()).filter(Boolean);
+    if(!keys.length) continue;
+    let best = 0;
+    for(const k of keys){
+      if(k.length>=2 && q.includes(k)) best = Math.max(best, k.length);
+    }
+    if(best) hits.push({...e, score:best, how:'key'});
+  }
+  hits.sort((a,b)=>(b.priority-a.priority)||(b.score-a.score));
+  return hits.slice(0, max);
+}
+
+async function runAdvancedScripts(scripts,c,ch){
+  const state = loadScriptState(ch.id);
+  const priv = loadPrivate(ch.id);
+  const glob = loadGlobal();
+  let persona = c.persona||'';
+  let scenario = ch.scene || (byId('scens',ch.scid) ? (byId('scens',ch.scid).title+'. '+byId('scens',ch.scid).setting) : c.scenario) || '';
+  let examples = c.examples||'';
+  let extra = [];
+  let logs = [];
+  let injects = [];
+  let onReplyFns = [];
+  let nextOpts = {};
+  let statusLine = null;
+  const lastMsgs = ch.msgs.filter(m=>m.content);
+  const history = lastMsgs.map(m=>({role:m.role, message:m.content}));
+  const turn = lastMsgs.length;
+
+  const context = {
+    chat: {
+      last_message: lastMsgs.at(-1)?.content || '',
+      message_count: turn,
+      last_messages: history.slice(-12),
+      history,
+      user_name: cfg.user,
+      conversation_id: ch.id,
+      messages: history.slice(-12),
+      turn
+    },
+    character: {
+      get personality(){return persona}, set personality(v){persona=String(v||'')},
+      get scenario(){return scenario}, set scenario(v){scenario=String(v||'')},
+      get example_dialogs(){return examples}, set example_dialogs(v){examples=String(v||'')},
+      name: c.name,
+      lore: c.lore||''
+    },
+    state,           // persisted per chat, visible to model via whatever script injects
+    private: priv,   // persisted per chat, NEVER auto-injected
+    global: glob,    // persisted across all chats
+    console: { log:(...a)=>{ logs.push(a.map(x=>typeof x==='string'?x:J.stringify(x)).join(' ')) } },
+    Math, Date,
+    roll: (n=1,s=6)=>{ let t=0; for(let i=0;i<n;i++) t+=1+Math.floor(Math.random()*s); return t },
+    // helpers
+    pick: (arr)=>{ if(!arr||!arr.length) return null; return arr[Math.floor(Math.random()*arr.length)] },
+    weighted: (items)=>{ // [{w,v}] or [v] treated as equal weight
+      const list = (items||[]).map(x => typeof x==='object' && x && 'v' in x ? x : {w:1,v:x});
+      const sum = list.reduce((s,x)=>s+(+x.w||0),0) || 1;
+      let r = Math.random()*sum;
+      for(const x of list){ r-=(+x.w||0); if(r<=0) return x.v }
+      return list.at(-1)?.v;
+    },
+    inject: (text)=>{ if(text) injects.push(String(text)) },
+    toast: (t)=>{ try{ toast(String(t)) }catch{} },
+    status: (t)=>{ statusLine = t==null?null:String(t) },
+    // schedule-like: store in private under _sched
+    schedule: (turnsFromNow, payload)=>{
+      if(!priv._sched) priv._sched = [];
+      priv._sched.push({at: turn + Math.max(1,+turnsFromNow||1), payload});
+    },
+    // embeddings – async helpers exposed as thenables scripts can await if they use async IIFE
+    embed: (t)=> embedText(t),
+    similarity: async (a,b)=>{
+      const ea = typeof a==='string' ? await embedText(a) : a;
+      const eb = typeof b==='string' ? await embedText(b) : b;
+      return cosine(ea,eb);
+    },
+    searchLore: async (query, k=4, entries)=>{
+      const pool = entries || collectLoreEntries(c,ch,scripts);
+      const qv = await embedText(query);
+      if(!qv) return pool.slice(0,k).map(e=>({...e, score:0}));
+      const scored = [];
+      for(const e of pool){
+        const ev = await embedText(e.text);
+        scored.push({...e, score: cosine(qv, ev)});
+      }
+      scored.sort((a,b)=>b.score-a.score);
+      return scored.slice(0, k);
+    },
+    // capture post-processor
+    set onReply(fn){ if(typeof fn==='function') onReplyFns.push(fn) },
+    get onReply(){ return onReplyFns[0] },
+    // next-turn generation overrides
+    next: nextOpts
+  };
+
+  // fire deferred schedules
+  if(priv._sched && priv._sched.length){
+    const due = priv._sched.filter(s => s.at <= turn);
+    priv._sched = priv._sched.filter(s => s.at > turn);
+    for(const s of due){
+      try{
+        if(typeof s.payload === 'string') injects.push(s.payload);
+        else if(s.payload && s.payload.text) injects.push(s.payload.text);
+        logs.push('[schedule fired] '+J.stringify(s.payload));
+      }catch{}
+    }
+  }
+
+  for(const sc of scripts){
+    let code = sc.content || '';
+    const isJs = /^\s*(\/\/\s*js|\/\*\s*js\s*\*|\"use\s+(js|advanced|worker)\")/i.test(code);
+    if(!isJs){ if(code.trim()) extra.push(code); continue; }
+    code = code.replace(/^\s*(\/\/\s*js|\/\*\s*js\s*\*|\"use\s+(js|advanced|worker)\")[^\n]*\n?/i,'');
+    try{
+      // Support top-level await via async wrapper
+      const fn = new Function('context','state','console','Math','Date','roll','pick','weighted',
+        'return (async()=>{\n'+code+'\n})()');
+      const ret = fn(context, context.state, context.console, Math, Date, context.roll, context.pick, context.weighted);
+      if(ret && typeof ret.then==='function') await ret;
+    }catch(e){
+      extra.push('[Script error in '+(sc.name||'unnamed')+': '+e.message+']');
+      console.warn('Script error', sc.name, e);
+    }
+  }
+
+  // Lorebooks: keyword triggers always; semantic when cfg.embed is on
+  try{
+    const q = context.chat.last_message || scenario || c.name;
+    const pool = collectLoreEntries(c, ch, scripts);
+    const keyHits = keywordLoreHits(pool, q, cfg.embedTop||6);
+    let semHits = [];
+    if(cfg.embed){
+      try{
+        const hits = await context.searchLore(q, cfg.embedTop||4, pool.filter(e=>!e.always));
+        semHits = hits.filter(h => (h.score||0) > 0.22);
+      }catch(e){ console.warn('semantic lore', e) }
+    }
+    // merge unique by id, prefer keyword + always, then semantic
+    const seen = new Set();
+    const merged = [];
+    for(const h of [...keyHits, ...semHits]){
+      const id = h.id || h.text.slice(0,40);
+      if(seen.has(id)) continue;
+      seen.add(id);
+      merged.push(h);
+      if(merged.length >= (cfg.embedTop||6)) break;
+    }
+    if(merged.length){
+      injects.push('[Lorebook]\n'+merged.map(h=>h.text).join('\n\n'));
+    }
+  }catch(e){ console.warn('lorebook inject', e) }
+
+  saveScriptState(ch.id, context.state);
+  savePrivate(ch.id, context.private);
+  saveGlobal(context.global);
+  if(logs.length) extra.push('[Script log]\n'+logs.join('\n'));
+  if(injects.length) extra.push(injects.join('\n\n'));
+  if(statusLine) try{ /* surface in UI via toast-ish */ const el=$('#status'); if(el) el.textContent=statusLine; else toast(statusLine) }catch{}
+
+  return {
+    persona, scenario, examples,
+    extra: extra.filter(Boolean).join('\n\n---\n\n'),
+    state: context.state,
+    onReplyFns,
+    nextOpts
+  };
+}
+
+async function prompt(c,ch){
+  let sys = CSYS;
+  let onReplyFns = [];
+  let nextOpts = {};
+  if(ch.id!=='muse'){
+    const s = byId('scens',ch.scid), pk = byId('packs',ch.pkid);
+    const pp = pk ? D.prompts.filter(p=>pk.promptIds.includes(p.id)).map(p=>p.content) : [];
+    const scriptList = pk ? D.scripts.filter(p=>pk.scriptIds.includes(p.id)) : [];
+    const sc = ch.scene || (s ? `${s.title}. ${s.setting}` : c.scenario);
+    const ran = await runAdvancedScripts(scriptList, c, ch);
+    onReplyFns = ran.onReplyFns || [];
+    nextOpts = ran.nextOpts || {};
+    const persona = ran.persona || c.persona;
+    const scenario = ran.scenario || sc;
+    const examples = ran.examples || c.examples;
+    const phys = (cfg.phys && ch.phys) ? `[Current Physical Context]\n${ch.phys}` : '';
+    sys = mac([cfg.sys, `Character: ${c.name}`, persona&&`Persona: ${persona}`, scenario&&`Scenario: ${scenario}`,
+      c.lore&&`World notes:\n${c.lore}`, examples&&`Example dialogue:\n${examples}`,
+      pp.length&&`Additional guidance:\n${pp.join('\n\n')}`,
+      ran.extra&&`Active scripts / beats:\n${ran.extra}`,
+      phys, cfg.me&&`About ${cfg.user}: ${cfg.me}`
+    ].filter(Boolean).join('\n\n'), c);
+  } else {
+    const rules = activeRulesBlock();
+    if(rules) sys = CSYS + '\n\n' + rules;
+  }
+  let h = ch.msgs.slice(0,-1), n=0, k=h.length;
+  while(k>0 && n+h[k-1].content.length < cfg.mem){ n+=h[k-1].content.length; k-- }
+  h = h.slice(k).map(m=>({role:m.role, content:mac(m.content,c)}));
+  if(h[0] && h[0].role==='assistant') h.unshift({role:'user', content:'*The scene begins.*'});
+  if(ch.note && h.length) h[h.length-1].content += `\n\n[Note for the next reply: ${mac(ch.note,c)}]`;
+  return { messages:[{role:'system',content:sys}, ...h], onReplyFns, nextOpts };
+}
+
+const md=s=>esc(s).split(/\n+/).filter(Boolean).map(p=>'<p>'+p.replace(/\*([^*\n]+)\*/g,'<em>$1</em>').replace(/&quot;([^\n]*?)&quot;/g,'<span class="say">&quot;$1&quot;</span>')+'</p>').join('');
+const EB=i=>`<div class="row end"><button class="btn sm" data-a="edc" data-i="${i}">Cancel</button><button class="btn sm p" data-a="eds" data-i="${i}">Save</button></div>`;
+const E=(h,p,b)=>`<div class="empty">${coon('live')}<h2>${h}</h2><p>${p}</p>${b}</div>`;
+const pv=(k,x)=>k==='pack'?`${x.promptIds.length} prompt${x.promptIds.length==1?'':'s'}, ${x.scriptIds.length} script${x.scriptIds.length==1?'':'s'}`:x[K[k].pv];
+function render(){const v=$('#v'),ch=cur&&CH(),keep=$('#in')?$('#in').value:'',mu=cur==='muse';$('#back').hidden=!ch;$('#back').innerHTML=ic('back');$('#tp').classList.toggle('c',!!ch);
+ if(ch){const c=C(ch.cid)||{name:'?',id:'x'};$('#ttl').textContent=mu?'Muse':ch.title||c.name;$('#hb').innerHTML=mu?`<button class="ib" data-a="musenew" aria-label="New brainstorm">${ic('rew')}</button>`:`<button class="ib" data-a="scene" aria-label="Scene and notes">${ic('scene')}</button>`;
+  v.innerHTML='<div class="msgs">'+ch.msgs.map((m,i)=>{const last=i===ch.msgs.length-1,e=m.edit,ed=e?`<textarea id="ed">${esc(m.content)}</textarea>${EB(i)}`:'';
+   if(m.role==='user')return`<div class="m u">${e?ed:md(m.content)}${e?'':`<div class="acts"><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button><button class="ib" data-a="rew" data-i="${i}" aria-label="Rewind to before this message">${ic('rew')}</button></div>`}</div>`;
+   const wait=busy&&last&&!m.content;
+   const rateBtns=!mu&&!e&&m.content?`<button class="rate ${m.rating===1?'on-up':''}" data-a="rate" data-i="${i}" data-v="1" aria-label="Thumbs up">👍</button><button class="rate ${m.rating===-1?'on-dn':''}" data-a="rate" data-i="${i}" data-v="-1" aria-label="Thumbs down">👎</button>`:'';
+   const physNote=!mu&&m.phys?`<div class="phys"><b>Physical</b> ${esc(m.phys)}</div>`:'';
+   return`<div class="m a"><div class="who">${av(c,'s',last?busy?'live think':'live':'')}${esc(c.name)}</div><div class="body"${last?' id="live"':''}>${wait?`<span class="think">${esc(c.name)} is thinking…</span>`:e?ed:md(m.content)}</div>${physNote}${m.error?`<div class="err">Couldn't reach the model: ${esc(m.error)}. Check the server address in Settings.</div>`:''}${!e&&!(busy&&last)?`<div class="acts"><button class="ib" data-a="cp" data-i="${i}" aria-label="Copy">${ic('copy')}</button><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button>${last&&i>0?`<button class="ib" data-a="regen" aria-label="Regenerate">${ic('redo')}</button>`:''}${rateBtns}</div>`:''}${mu&&last&&i>0&&!busy&&m.content?`<div class="save"><div class="sec">Save this reply as</div><div class="row">${['char','scen','prompt','script'].map(k=>`<button class="btn sm" data-a="musesave" data-k="${k}">${{char:'Character',scen:'Scenario',prompt:'Prompt',script:'Script'}[k]}</button>`).join('')}</div></div>`:''}</div>`}).join('')+'</div>';
+  live=$('#live');$('#ft').innerHTML=`<div class="dock"><div class="comp"><textarea id="in" rows="1" placeholder="${mu?'Pitch an idea…':'Write as '+esc(cfg.user)+'…'}" enterkeyhint="send"></textarea><button class="send" id="go" data-a="go" aria-label="Send"></button></div></div>`;
+  const x=$('#in');x.value=keep;x.oninput=()=>{x.style.height='auto';x.style.height=Math.min(x.scrollHeight,150)+'px';$('#go').disabled=!busy&&!x.value.trim()};x.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&matchMedia('(hover:hover)').matches){ev.preventDefault();send()}};x.oninput();setBusy(busy);v.scrollTop=v.scrollHeight;return}
+ $('#hb').innerHTML=`<button class="ib" data-a="settings" aria-label="Settings">${ic('gear')}</button>`;$('#ttl').textContent={chats:'Stories',chars:'Characters',lib:'Library'}[tab];
+ $('#ft').innerHTML=`<nav class="nav">${[['chats','chat','Stories'],['chars','users','Characters'],['lib','lib','Library']].map(([k,i,l])=>`<button data-a="tab" data-k="${k}" class="${tab===k?'on':''}">${ic(i)}${l}</button>`).join('')}<button data-a="muse">${ic('muse')}Muse</button></nav>`;
+ if(tab==='chats')v.innerHTML='<div class="wrap">'+(chats.length?[...chats].sort((a,b)=>b.t-a.t).map(x=>{const c=C(x.cid)||{name:'Deleted',id:'x'},l=x.msgs.filter(m=>m.content).at(-1),s=byId('scens',x.scid);return`<div class="card" data-a="open" data-id="${x.id}">${av(c)}<div class="t"><b>${esc(x.title||c.name)}</b><small>${esc(l?l.content.replace(/\*/g,''):'No messages yet')}</small>${s?`<span class="tag" style="margin-top:6px">${esc(s.title)}</span>`:''}</div><button class="ib" data-a="delchat" data-id="${x.id}" aria-label="Delete story">${ic('x')}</button></div>`}).join(''):E('No stories yet','Pick a character and start one.','<button class="btn p" data-a="tab" data-k="chars">Choose a character</button>'))+'</div>';
+ if(tab==='chars')v.innerHTML=`<div class="wrap"><div class="row end" style="margin-bottom:12px"><button class="btn" data-a="impc">Import card</button><button class="btn p" data-a="new" data-k="char">New character</button></div>`+D.chars.map(c=>`<div class="card">${av(c,'',c.id==='szop'?'live':'')}<div class="t"><b>${esc(c.name)}</b><small>${esc(c.tagline||c.persona)}</small>${c.lore?'<span class="tag" style="margin-top:6px">has lore</span>':''}</div><div class="row col"><button class="btn sm p" data-a="start" data-id="${c.id}">Chat</button><button class="btn sm" data-a="edit" data-k="char" data-id="${c.id}">Edit</button></div></div>`).join('')+'</div>';
+ if(tab==='lib'){const S=[['scens','Scenarios'],['prompts','Prompts'],['scripts','Scripts'],['packs','Packs'],['lorebooks','Lorebooks'],['rules','Style rules'],['insights','Insights'],['docs','Documents']],k={scens:'scen',prompts:'prompt',scripts:'script',packs:'pack',lorebooks:'lorebook',rules:'rule'}[sub];
+  v.innerHTML=`<div class="wrap"><div class="chips">${S.map(([a,l])=>`<button class="btn ${sub===a?'on':''}" data-a="sub" data-k="${a}">${l}</button>`).join('')}</div>`+(sub==='docs'?docsView():sub==='insights'?insightsView():`<p class="hint">${{scens:'A scenario sets the place and premise. Pair any character with any scenario when you start a story.',prompts:'Reusable instructions that shape how the model writes, such as tone, pacing or content rules.',scripts:'Example beats or dialogue the model can follow loosely. Start with //js for advanced scripts.',packs:'Bundle prompts and scripts into a preset, then pick the pack when you start a story.',lorebooks:'World facts triggered by keywords and/or semantic similarity.',rules:'Short guidance distilled from your ratings (or typed by you). Active rules are injected into Muse so it learns your taste.'}[sub]}</p><div class="row end" style="margin-bottom:12px"><button class="btn p" data-a="new" data-k="${k}">${K[k].nw}</button></div>`+(D[sub]&&D[sub].length?D[sub].map(x=>{
+    if(sub==='lorebooks'){const on=x.enabled!==0;const n=(x.entries||[]).length;return`<div class="card"><div class="t"><b>${esc(x.name||'Untitled')}</b><small>${n} entr${n===1?'y':'ies'} · ${on?'on':'off'}</small></div><div class="row col"><button class="btn sm" data-a="togglebook" data-id="${x.id}">${on?'Disable':'Enable'}</button><button class="btn sm" data-a="edit" data-k="lorebook" data-id="${x.id}">Edit</button></div></div>`}
+    if(sub==='rules'){const on=x.active!==0;return`<div class="card"><div class="t"><b>${esc(x.text||'Untitled')}</b><small>${esc(x.source||'manual')} · ${on?'active':'off'}</small></div><div class="row col"><button class="btn sm" data-a="togglerule" data-id="${x.id}">${on?'Disable':'Enable'}</button><button class="btn sm" data-a="edit" data-k="rule" data-id="${x.id}">Edit</button></div></div>`}
+    return`<div class="card" data-a="edit" data-k="${k}" data-id="${x.id}"><div class="t"><b>${esc(x[K[k].ti]||'Untitled')}</b><small>${esc(pv(k,x))}</small></div></div>`
+  }).join(''):`<div class="empty" style="padding:20px"><p>Nothing here yet.</p></div>`))+'</div>'}
+ $('#bar').classList.toggle('on',!!reading)}
+function docsView(){return`<p class="hint">Add a story, wiki page or notes. Szop reads it in batches and keeps running notes you can attach to a character as lore, or turn into a new character or scenario.</p><div class="row end" style="margin-bottom:12px"><button class="btn p" data-a="adddoc">Add document</button></div>`+(docs.length?docs.map(d=>{const pc=d.total?Math.round(d.idx/d.total*100):0,run=reading===d.id,dn=d.idx>=d.total;return`<div class="card" style="display:block"><div class="row" style="flex-wrap:nowrap"><div class="t" style="flex:1;min-width:0"><b>${esc(d.name)}</b><small>${(d.len/1000).toFixed(1)}k characters, ${d.total} batches</small></div><button class="ib" data-a="deldoc" data-id="${d.id}" aria-label="Delete document">${ic('x')}</button></div><div class="pg ${run?'on':''}"><i style="width:${pc}%"></i></div><div class="row" style="margin-top:10px"><span class="tag ${dn?'':'a'}">${run?`Reading ${d.idx+1} of ${d.total}`:dn?'Done':d.idx?`Paused at ${d.idx} of ${d.total}`:'Not read yet'}</span><span style="flex:1"></span>${run?'<button class="btn sm" data-a="pause">Pause</button>':dn?'':`<button class="btn sm p" data-a="read" data-id="${d.id}">${d.idx?'Resume':'Read'}</button>`}${d.notes?`<button class="btn sm" data-a="notes" data-id="${d.id}">Notes</button>`:''}</div></div>`}).join(''):E('No documents','Add a .txt, .md or .html file to get started.',''))}
+function insightsView(){
+  const rated=logs.filter(x=>x.rating);
+  const up=rated.filter(x=>x.rating===1),dn=rated.filter(x=>x.rating===-1);
+  const recent=logs.filter(x=>x.rating).slice(-12).reverse();
+  const canDistill = up.length + dn.length >= 3;
+  return`<p class="hint">Ratings you give on replies feed this view and style-rule distillation. Thumbs on any assistant message in a story. Active rules are injected into Muse so it learns your taste.</p>
+  <div class="row" style="gap:10px;margin-bottom:14px;flex-wrap:wrap">
+    <span class="tag">Rated ${rated.length}</span>
+    <span class="tag" style="border-color:var(--leaf);color:var(--leaf)">👍 ${up.length}</span>
+    <span class="tag" style="border-color:var(--red);color:var(--red)">👎 ${dn.length}</span>
+    <span class="tag">Rules ${D.rules.filter(r=>r.active!==0).length} active</span>
+  </div>
+  <div class="row end" style="margin-bottom:14px">
+    <button class="btn p" data-a="proposrules" ${canDistill?'':'disabled'}>Propose style rules from ratings</button>
+  </div>
+  ${recent.length?recent.map(x=>`<div class="card"><div class="t"><b>${x.rating===1?'👍':'👎'} ${esc(x.charName||'—')}</b><small>${esc((x.text||'').slice(0,180))}${(x.text||'').length>180?'…':''}</small></div></div>`).join(''):'<div class="empty" style="padding:20px"><p>No ratings yet. Open a story and tap 👍 or 👎 on a reply.</p></div>'}`
+}
+function activeRulesBlock(){
+  const rows=(D.rules||[]).filter(r=>r.active!==0&&(r.text||'').trim()).slice(0,8);
+  if(!rows.length)return '';
+  return 'Style rules the user likes:\n'+rows.map(r=>'- '+r.text.trim()).join('\n');
+}
+
+/* ── Physical state tracker (async sidecar, uses main model for now) ──
+   After each RP turn finishes, while the user is reading, we ask the model
+   for a short updated physical-state summary. Result is stored on the chat
+   and attached to the message so it appears under the bubble. This is the
+   "Mamba daemon" idea implemented with the current single-server stack;
+   later we can point it at a second small model on another port. */
+/** Daemon-only (no fallback) for physMode=daemon. */
+async function llmDaemonOnly(msgs, o={}){
+  const url = 'http://127.0.0.1:9181/v1/chat/completions';
+  const r = await fetch(url, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    signal:o.signal,
+    body:J.stringify({stream:false, temperature:o.t??0.3, max_tokens:o.m??180, messages:msgs})
+  });
+  if(!r.ok) throw Error('HTTP '+r.status);
+  const j = await r.json();
+  return (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'').trim();
+}
+/** Prefer daemon (port 9181) when a second model is running; else fall back to main. */
+async function llmDaemon(msgs, o={}){
+  const url = 'http://127.0.0.1:9181/v1/chat/completions';
+  try{
+    const r = await fetch(url, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      signal:o.signal,
+      body:J.stringify({stream:false, temperature:o.t??0.3, max_tokens:o.m??220, messages:msgs})
+    });
+    if(!r.ok) throw Error('HTTP '+r.status);
+    const j = await r.json();
+    return (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'').trim();
+  }catch(e){
+    // Daemon not up — fall back to main model
+    return llm(msgs, o);
+  }
+}
+
+async function updatePhysicalState(ch, c){
+  if(!cfg.phys || ch.id==='muse' || busy) return;
+  const mode=cfg.physMode||'auto';
+  const msgs = ch.msgs.filter(m=>m.content && !m.error);
+  if(msgs.length < 2) return;
+  const lastA = msgs.filter(m=>m.role==='assistant').at(-1);
+  const lastU = msgs.filter(m=>m.role==='user').at(-1);
+  if(!lastA || !lastU) return;
+  const prev = (ch.phys||'').trim() || 'No prior state recorded. Infer a reasonable starting state from the exchange.';
+  const promptText = `You are a silent spatial-state auditor. Output ONLY 2-5 short lines of state facts, one fact per line, using this shape when possible:\nclothing: ...\nposture: ...\ncontact: ...\nmarkers: ...\ntension: N/10\nCover clothing, posture, contact points, body-language markers, tension 1-10. No prose, no dialogue, no markdown.
+
+[PREVIOUS STATE]
+${prev}
+
+[LATEST EXCHANGE]
+${cfg.user}: ${lastU.content.slice(0,900)}
+${c.name}: ${lastA.content.slice(0,900)}
+
+[UPDATED STATE]`;
+  try{
+    let out;
+    if(mode==='main') out=await llm([{role:'user', content:promptText}], {t:0.25, m:180});
+    else if(mode==='daemon'){
+      try{ out=await llmDaemonOnly([{role:'user', content:promptText}], {t:0.25, m:180}); }
+      catch(e){ console.warn('daemon-only failed',e); return; }
+    } else out=await llmDaemon([{role:'user', content:promptText}], {t:0.25, m:180});
+    const cleaned = (out||'').replace(/^\[UPDATED STATE\]\s*/i,'').trim();
+    if(cleaned && cleaned.length > 8 && cleaned.length < 800){
+      ch.phys = cleaned;
+      lastA.phys = cleaned;
+      save();
+      if(cur===ch.id) render();
+    }
+  }catch(e){ console.warn('phys update failed', e); }
+}
+
+/* ── Propose style rules from ratings (Tavern-style distillation lite) ── */
+async function proposeRulesFromRatings(){
+  const up = logs.filter(x=>x.rating===1).slice(-8);
+  const dn = logs.filter(x=>x.rating===-1).slice(-6);
+  if(up.length + dn.length < 3){ toast('Rate a few more replies first (need ~3+ ratings).'); return; }
+  const samples = [
+    ...up.map(x=>`GOOD: ${x.charName||'?'} — ${(x.text||'').slice(0,280)}`),
+    ...dn.map(x=>`BAD:  ${x.charName||'?'} — ${(x.text||'').slice(0,280)}`)
+  ].join('\n\n');
+  toast('Distilling style rules…');
+  try{
+    const out = await llm([{role:'user', content:`You help a roleplay user refine their taste. From the rated reply samples below, propose 3–6 short style rules (one sentence each) that capture what the user likes vs dislikes. Output ONLY a numbered list of rules, nothing else. Rules should be actionable guidance for a writing partner (e.g. pacing, sensory detail, dialogue length, taboo avoidance, emotional tone).
+
+SAMPLES:
+${samples}`}], {t:0.5, m:400});
+    const lines = (out||'').split(/\n+/).map(l=>l.replace(/^\s*[\d*•\-]+[\.\)]\s*/,'').trim()).filter(l=>l.length>12 && l.length<220);
+    if(!lines.length){ toast('Could not extract rules. Try again later.'); return; }
+    let added = 0;
+    for(const text of lines.slice(0,6)){
+      if(D.rules.some(r=>(r.text||'').toLowerCase()===text.toLowerCase())) continue;
+      D.rules.unshift({id:uid(), text, source:'distilled', active:1, ts:Date.now()});
+      added++;
+    }
+    save();
+    sub='rules'; render();
+    toast(added ? `Added ${added} style rule${added>1?'s':''}. Disable any you dislike.` : 'Those rules already exist.');
+  }catch(e){ toast('Distillation failed: '+(e.message||'error')); }
+}
+
+function setBusy(b){busy=b;const g=$('#go');if(g){g.innerHTML=b?ic('stop'):ic('up');g.disabled=!b&&!$('#in').value.trim();g.setAttribute('aria-label',b?'Stop':'Send')}$('#bar').classList.toggle('on',b||!!reading)}
+function startChat(c,sc,pk){const s=byId('scens',sc),g=[s&&s.opening,c.greeting].filter(Boolean).join('\n\n'),ch={id:uid(),cid:c.id,t:Date.now(),title:'',scid:sc||'',pkid:pk||'',scene:'',note:'',phys:'',msgs:g?[{role:'assistant',content:mac(g,c)}]:[]};chats.unshift(ch);cur=ch.id;save();render()}
+function send(){const e=$('#in'),t=e.value.trim(),ch=CH();if(!t||busy)return;e.value='';ch.msgs.push({role:'user',content:t},{role:'assistant',content:''});ch.t=Date.now();save();run(ch)}
+async function run(ch){const a=ch.msgs.at(-1),c=C(ch.cid);a.error='';ctrl=new AbortController();setBusy(true);render();let raf=0;
+ try{const pr=await prompt(c,ch);let out=await llm(pr.messages,{signal:ctrl.signal,t:pr.nextOpts&&pr.nextOpts.temp,m:pr.nextOpts&&pr.nextOpts.max_tokens,on:t=>{a.content=t;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
+  if(pr.onReplyFns)for(const fn of pr.onReplyFns){try{const r=fn(out);if(r!=null)out=String(r)}catch(e){console.warn('onReply',e)}}a.content=out;
+  // Fire physical-state update in the background while the user reads
+  if(cfg.phys && ch.id!=='muse' && out) setTimeout(()=>updatePhysicalState(ch,c), 400);
+ }catch(e){if(e.name!=='AbortError')a.error=e.message||'Failed'}
+ finally{ctrl=null;setBusy(false);if(!a.content&&!a.error)ch.msgs.pop();save();render()}}
+// turn labelled text into an entity (used by drafting and the muse)
+const L='name|title|tagline|persona|description|personality|scenario|setting|premise|greeting|first message|opening narration|opening|example dialogue|examples|prompt|content|script';
+function parse(t){const x={},a=new RegExp(`^\\s*#{1,4}\\s*\\**(${L})\\b[^\\n]*$`,'i'),b=new RegExp(`^\\s*[-*]*\\s*\\**(${L})\\**\\s*[:：]\\**\\s*(.*)$`,'i');let k=null,m;
+ t.split('\n').forEach(l=>{if(m=l.match(a)){k=m[1].toLowerCase();x[k]=''}else if(m=l.match(b)){k=m[1].toLowerCase();x[k]=m[2]+'\n'}else if(k)x[k]+=l+'\n'});for(const q in x)x[q]=x[q].trim();return x}
+function fromText(kind,src){const p=parse(src);
+ if(kind==='char')return{name:(p.name||'').replace(/[*#]/g,''),tagline:p.tagline||'',persona:p.persona||[p.description,p.personality].filter(Boolean).join('\n\n'),scenario:p.scenario||p.setting||'',greeting:p.greeting||p['first message']||'',examples:p['example dialogue']||p.examples||''};
+ if(kind==='scen')return{title:(p.title||p.name||'').replace(/[*#]/g,''),setting:p.setting||p.scenario||p.premise||'',opening:p.opening||p['opening narration']||''};
+ return{name:(p.name||p.title||'Untitled '+kind).replace(/[*#]/g,''),content:p.prompt||p.script||p.content||src.trim()}}
+const DS={char:'## Name\n## Tagline (one sentence)\n## Persona (personality, appearance, speech style and backstory, 150-220 words, third person)\n## Scenario (where and how the roleplay opens, 2-3 sentences, using {{user}} for the player)\n## Greeting (the character\'s first message: *actions* in asterisks, speech in quotes, 2 short paragraphs)\n## Examples (two short exchanges, lines starting with {{user}}: and {{char}}:)',scen:'## Title\n## Setting (place, premise and stakes in 3-4 sentences, using {{user}} for the player)\n## Opening (opening narration in 2 short paragraphs, second person)'};
+async function draft(kind,src){const b=$('#dg'),o=$('#dr');b.disabled=true;b.textContent='Writing…';o.classList.add('on');ctrl=new AbortController();
+ try{const out=await llm([{role:'user',content:`Create a roleplay ${kind==='char'?'character card':'scenario'} from the source below. Reply with exactly these markdown headings, each followed by its text and nothing else:\n${DS[kind]}\n\nSource:\n${src}`}],{signal:ctrl.signal,m:1400,t:.8}),f=fromText(kind,out);
+  if(!(f.name||f.title||f.persona||f.setting))throw Error('The model did not follow the format. Try again or use a shorter source.');editor(kind,{...blank(kind),...f})}catch(e){if(e.name!=='AbortError')toast(e.message)}
+ ctrl=null;const b2=$('#dg');if(b2){b2.disabled=false;b2.textContent='Draft with Szop';$('#dr').classList.remove('on')}}
+function split(t,N=4500){const out=[];let c='';for(const p of t.split(/\n{2,}/)){if(p.length>N){if(c)out.push(c),c='';for(let i=0;i<p.length;i+=N)out.push(p.slice(i,i+N));continue}if((c+p).length>N){out.push(c);c=''}c+=(c?'\n\n':'')+p}if(c)out.push(c);return out}
+async function readDoc(d){if(reading)return toast('Finish or pause the current document first.');reading=d.id;rctrl=new AbortController();render();const parts=split(await raw(d.id)||'');d.total=parts.length;
+ try{while(d.idx<d.total&&reading===d.id){const q=`You are reading a long document in batches to build story notes for a roleplay. Current notes:\n${d.notes||'(none yet)'}\n\nNew passage (${d.idx+1} of ${d.total}):\n${parts[d.idx]}\n\nRewrite the notes to include what matters from the new passage: characters (traits, looks, voice), relationships, places, rules of the world, key events and tone. Keep it under 350 words as short bullet points. Output only the notes.`;
+  const o=await llm([{role:'user',content:q}],{signal:rctrl.signal,m:700,t:.3});if(o)d.notes=o;d.idx++;save();if(!cur)render()}}catch(e){if(e.name!=='AbortError')toast('Reading stopped: '+e.message)}
+ const fin=d.idx>=d.total;reading=null;rctrl=null;save();if(fin)toast('Finished reading '+d.name);if(!cur)render();else setBusy(busy)}
+const sheet=h=>{$('#sh').innerHTML='<div class="grab"></div>'+h;$('#ss').classList.add('open')};
+const close=()=>{$('#ss').classList.remove('open');if(ctrl&&!busy)ctrl.abort()};
+const F=(id,l,v,ta)=>`<label class="f">${l}${ta?`<textarea id="${id}">${esc(v)}</textarea>`:`<input id="${id}" value="${esc(v)}">`}</label>`;
+const SEL=(id,l,opts,v)=>`<label class="f">${l}<select id="${id}">${opts.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
+const blank=k=>({id:uid(),...Object.fromEntries(K[k].f.map(f=>[f[0],''])),...(k==='pack'?{promptIds:[],scriptIds:[]}:{}),...(k==='lorebook'?{enabled:1,entries:[]}:{})});
+function editor(k,o){const n=!byId(K[k].k,o.id),T=K[k];ed={k,o};const t=o[T.ti];
+ sheet(`<h2>${n?T.nw:'Edit '+esc(t||'')}</h2>${k==='char'||k==='scen'?`<div class="ai"><div class="sec">Draft with Szop</div><input id="idea" class="in" placeholder="${k==='char'?'One line: a retired pirate who runs a bakery':'One line: a heist during a masquerade ball'}"><div class="row end"><button class="btn sm p" id="dg" data-a="draft" data-k="${k}">Draft with Szop</button></div><div class="pg" id="dr"><i></i></div></div>`:''}`+T.f.map(([f,l,ta])=>F('e-'+f,l,o[f],ta)).join('')+(k==='pack'?`<div class="sec">Prompts in this pack</div>`+(D.prompts.length?D.prompts.map(p=>`<label class="ck"><input type="checkbox" data-pk="promptIds" value="${p.id}"${o.promptIds.includes(p.id)?' checked':''}>${esc(p.name)}</label>`).join(''):'<p class="hint">No prompts yet. Add some in Library.</p>')+`<div class="sec" style="margin-top:12px">Scripts in this pack</div>`+(D.scripts.length?D.scripts.map(p=>`<label class="ck"><input type="checkbox" data-pk="scriptIds" value="${p.id}"${o.scriptIds.includes(p.id)?' checked':''}>${esc(p.name)}</label>`).join(''):'<p class="hint">No scripts yet. Add some in Library.</p>'):'')+(k==='lorebook'?`<div class="sec" style="margin-top:12px">Entries</div><p class="hint">Keys are comma-separated. Match against the last user message. Priority higher first. Always = inject every turn.</p><div id="lb-entries">`+((o.entries||[]).map((e,i)=>`<div class="card" style="display:block;margin-bottom:8px"><label class="f">Keys<input data-lb="keys" data-i="${i}" value="${esc(e.keys||'')}"></label><label class="f">Content<textarea data-lb="content" data-i="${i}">${esc(e.content||'')}</textarea></label><div class="row" style="gap:8px;flex-wrap:wrap"><label class="ck"><input type="checkbox" data-lb="always" data-i="${i}"${e.always?' checked':''}> Always</label><label class="ck"><input type="checkbox" data-lb="enabled" data-i="${i}"${e.enabled!==0?' checked':''}> Enabled</label><label class="f" style="flex:0;min-width:90px">Priority<input type="number" data-lb="priority" data-i="${i}" value="${+e.priority||0}" style="width:70px"></label><button class="btn sm r" data-a="dellbe" data-i="${i}">Remove</button></div></div>`).join('')||'<p class="hint">No entries yet.</p>')+`</div><button class="btn sm" data-a="addlbe" style="margin-top:6px">+ Entry</button>`:'')+(k==='char'?'<p class="hint">Use {{char}} and {{user}} anywhere. They are filled in when you chat.</p>':'')+`<div class="row end" style="margin-top:8px">${n?'':`<button class="btn r" data-a="dele" data-k="${k}" data-id="${o.id}">Delete</button>`}${!n&&k==='char'?`<button class="btn" data-a="expc" data-id="${o.id}">Export</button>`:''}<button class="btn p" data-a="savee">Save</button></div>`)}
+function startSheet(c){sheet(`<h2>Start a story with ${esc(c.name)}</h2>${SEL('st-s','Scenario',[['','Use the character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],'')}${SEL('st-p','Pack (prompts and scripts)',[['','None'],...D.packs.map(p=>[p.id,p.name])],'')}<div class="row end"><button class="btn p" data-a="begin" data-id="${c.id}">Begin</button></div>`)}
+const pickLore=d=>sheet(`<h2>Attach notes to…</h2><p class="hint">The notes are added to the character's lore and sent with every message.</p>`+D.chars.map(c=>`<div class="card" data-a="attach" data-id="${c.id}" data-d="${d.id}">${av(c,'s')}<div class="t"><b>${esc(c.name)}</b></div></div>`).join(''));
+const slider=(id,o,l,v,a,b,s)=>`<label class="f">${l} <b id="${o}">${v}</b><input type="range" id="${id}" min="${a}" max="${b}" step="${s}" value="${v}" oninput="$('#${o}').textContent=this.value"></label>`;
+function settings(){
+  let modelBlock = '', daemonBlock = '';
+  try{
+    if(window.SzopNative){
+      const info = J.parse(SzopNative.getModelInfo()||'{}');
+      const rec = (info.recent||[]).map(r=>`<button class="btn sm" data-a="usemodel" data-uri="${esc(r.uri)}">${esc(r.name||'model')}</button>`).join(' ');
+      const mStatus = info.name ? '<span class="tag" style="border-color:var(--leaf);color:var(--leaf)">slot 1</span>' : '<span class="tag">empty</span>';
+      modelBlock = `<div class="sec">Slot 1 — Main writer (local)</div>
+        <p class="hint">Current: <b>${esc(info.name||'none')}</b> ${mStatus}</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px">
+          <button class="btn" data-a="pickmodel">Choose / change model</button>
+          ${rec}
+        </div>
+        <p class="hint">Primary GGUF for story replies (when Cloud Writer is off). Opened from its folder — not copied. Port 9180.</p>`;
+      const dRec = (info.daemonRecent||[]).map(r=>`<button class="btn sm" data-a="usedaemon" data-uri="${esc(r.uri)}">${esc(r.name||'model')}</button>`).join(' ');
+      const dStatus = info.daemonRunning
+        ? '<span class="tag" style="border-color:var(--leaf);color:var(--leaf)">running · 9181</span>'
+        : (info.daemonName ? '<span class="tag">loaded · stopped</span>' : '<span class="tag">empty</span>');
+      daemonBlock = `<div class="sec" style="margin-top:16px">Slot 2 — Mamba / state model (local)</div>
+        <p class="hint">Current: <b>${esc(info.daemonName||'none')}</b> ${dStatus}</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px">
+          <button class="btn p" data-a="pickdaemon">Choose Mamba / second model</button>
+          ${info.daemonName?`<button class="btn sm" data-a="startdaemon">Start</button><button class="btn sm" data-a="stopdaemon">Stop</button><button class="btn sm r" data-a="cleardaemon">Unload</button>`:''}
+          ${dRec}
+        </div>
+        <p class="hint">Second independent GGUF on port 9181. Best for MambaHermes or any small state-tracker (≤1–3B). Used for physical-state updates so the main writer stays free. Completely separate from Slot 1 — swap either without touching the other.</p>`;
+    }else{
+      modelBlock = `<p class="hint">Running outside the Android app — set the server address below. Daemon requires the native app.</p>`;
+    }
+  }catch(e){ modelBlock = `<p class="hint">Native bridge unavailable.</p>`; }
+  
+  let embedBlock='';
+  try{
+    if(window.SzopNative){
+      const info2 = J.parse(SzopNative.getModelInfo()||'{}');
+      const eRec = (info2.embedRecent||[]).map(r=>`<button class="btn sm" data-a="useembed" data-uri="${esc(r.uri)}">${esc(r.name||'model')}</button>`).join(' ');
+      const eStatus = info2.embedRunning ? '<span class="tag" style="border-color:var(--leaf);color:var(--leaf)">running</span>' : (info2.embedName ? '<span class="tag">idle (lazy)</span>' : '<span class="tag">none</span>');
+      embedBlock = `<div class="sec" style="margin-top:16px">Embedding model (nomic-embed etc.)</div>
+        <p class="hint">Current: <b>${esc(info2.embedName||'none')}</b> ${eStatus}</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px">
+          <button class="btn" data-a="pickembed">Choose embed model</button>
+          ${eRec}
+        </div>
+        <label class="ck"><input type="checkbox" id="s-elazy"${cfg.embedLazy!==false?' checked':''}> Lazy-start (only when semantic lore needs it)</label>
+        ${F('s-eurl','Embed server URL',cfg.embedUrl||'http://127.0.0.1:9182')}
+        <p class="hint">nomic-embed-text GGUF is ideal (~100–200 MB). Runs on port 9182. Falls back to the main model if offline.</p>`;
+    }
+  }catch(e){}
+  sheet(`<h2>Settings</h2>${modelBlock}${daemonBlock}${embedBlock}
+    ${F('s-u','Your name',cfg.user)}${F('s-m','About you (optional, sent with every message)',cfg.me,1)}${F('s-sys','Roleplay instructions',cfg.sys,1)}
+    ${slider('s-t','o-t','Creativity',cfg.t,0,1.5,.05)}${slider('s-k','o-k','Reply length (tokens)',cfg.m,128,2048,128)}${slider('s-c','o-c','Memory (characters of history sent)',cfg.mem,3000,16000,500)}
+    <p class="hint">About 3 characters per token of the server context. The default fits 4096.</p>
+    <label class="ck"><input type="checkbox" id="s-embed"${cfg.embed?' checked':''}> Semantic lore (local embeddings)</label>
+    <p class="hint">When on, the last message is embedded and the closest character lore / plain scripts are injected automatically. Scripts can also call <code>context.embed</code> / <code>context.searchLore</code>.</p>
+    ${slider('s-etop','o-etop','Lore hits to inject',cfg.embedTop||4,1,12,1)}
+    <label class="ck"><input type="checkbox" id="s-phys"${cfg.phys?' checked':''}> Physical state tracking</label>
+    <label class="f">Phys updater source
+      <select id="s-pmode">
+        <option value="auto"${(cfg.physMode||'auto')==='auto'?' selected':''}>Auto (daemon → main fallback)</option>
+        <option value="daemon"${cfg.physMode==='daemon'?' selected':''}>Daemon only</option>
+        <option value="main"${cfg.physMode==='main'?' selected':''}>Main model only</option>
+      </select>
+    </label>
+    <p class="hint">After each reply a short background call updates clothing, posture, contact and tension while you read. Injected into the next prompt. Editable from the Scene sheet.</p>
+    <div class="sec" style="margin-top:16px">Writer backend</div>
+    <label class="ck"><input type="checkbox" id="s-cloud"${cfg.cloud?' checked':''} onchange="const on=this.checked;$('#cloud-fields').style.display=on?'block':'none';$('#local-url').style.display=on?'none':'block'"> Cloud Writer (OpenRouter / Groq / OpenAI-compatible)</label>
+    <p class="hint">When off, the local GGUF on the main model slot is used. Phys daemon and embed stay local either way.</p>
+    <div id="local-url" style="display:${cfg.cloud?'none':'block'}">
+      ${F('s-url','Local server address',cfg.url)}
+    </div>
+    <div id="cloud-fields" style="display:${cfg.cloud?'block':'none'}">
+      <label class="f">Provider
+        <select id="s-cpreset" onchange="const p=CLOUD_PRESETS.find(x=>x.id===this.value);if(p&&p.url){$('#s-curl').value=p.url}if(p&&p.hint)$('#s-chint').textContent=p.hint">
+          ${CLOUD_PRESETS.map(p=>`<option value="${p.id}"${(cfg.cloudUrl||'').includes(p.url.split('/')[2]||'___')?' selected':''}>${p.label}</option>`).join('')}
+        </select>
+      </label>
+      ${F('s-curl','API base URL',cfg.cloudUrl||'https://openrouter.ai/api/v1')}
+      ${F('s-ckey','API key',cfg.apiKey||'')}
+      ${F('s-cmodel','Model id',cfg.cloudModel||'')}
+      <p class="hint" id="s-chint">Examples: openai/gpt-4o · anthropic/claude-sonnet-4 · llama-3.3-70b-versatile</p>
+    </div>
+    <details class="ai" style="margin-top:14px" open>
+      <summary style="cursor:pointer;font-weight:600;font-family:var(--head);color:var(--purple)">Power User Samplers &amp; Presets</summary>
+      <div style="margin-top:10px">
+        <label class="f">Sampler Preset
+          <select id="s-preset" onchange="applyPreset(this.value)">
+            <option value="">Custom</option>
+            ${Object.entries(POWER_PRESETS).map(([k,p])=>`<option value="${k}"${cfg.preset===k?' selected':''}>${p.label}</option>`).join('')}
+          </select>
+        </label>
+        <p class="hint" id="preset-desc">${esc((POWER_PRESETS[cfg.preset]&&POWER_PRESETS[cfg.preset].desc)||'Select a preset or fine-tune individual sliders below.')}</p>
+        ${slider('s-minp','o-minp','Min-P (cutoff)',cfg.min_p??0.05,0,0.2,0.01)}
+        ${slider('s-topp','o-topp','Top-P',cfg.top_p??1,0.1,1,0.05)}
+        ${slider('s-topk','o-topk','Top-K (0 = off)',cfg.top_k??0,0,100,5)}
+        ${slider('s-reppen','o-reppen','Repetition penalty',cfg.rep_pen??1.05,1,1.3,0.01)}
+        ${slider('s-drym','o-drym','DRY multiplier (0 = off)',cfg.dry_mult??0,0,2,0.1)}
+        ${slider('s-dryb','o-dryb','DRY base',cfg.dry_base??1.75,1.0,2.0,0.05)}
+        ${slider('s-drylen','o-drylen','DRY allowed match length',cfg.dry_len??2,1,5,1)}
+        ${slider('s-dryr','o-dryr','DRY penalty last N',cfg.dry_range??2048,256,8192,256)}
+      </div>
+    </details>
+    <details class="ai" style="margin-top:10px">
+      <summary style="cursor:pointer;font-weight:600;font-family:var(--head);color:var(--cyan)">Engine (local llama-server)</summary>
+      <div style="margin-top:10px">
+        ${slider('s-nctx','o-nctx','Context size (-c)',cfg.n_ctx??4096,2048,32768,1024)}
+        ${slider('s-nth','o-nth','Threads (-t)',cfg.n_threads??4,1,8,1)}
+        <label class="ck"><input type="checkbox" id="s-fa"${cfg.flash_attn?' checked':''}> Flash attention (--flash-attn on)</label>
+        <p class="hint">Changing context/threads/FA restarts the main model server on next save. Mamba SSMs can use large context cheaply; 6 threads often help on flagship phones.</p>
+      </div>
+    </details>
+    <div class="hint" id="tst"></div>
+    <div class="row"><button class="btn" data-a="test">Test connection</button><button class="btn" data-a="bak">Export backup</button><button class="btn" data-a="rst">Import backup</button><span style="flex:1"></span><button class="btn p" data-a="setok">Done</button></div>`)}
+
+function scene(){const ch=CH();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Physical state (clothing, posture, contact, tension)',ch.phys||'',1)}<p class="hint">Auto-updated after each turn when tracking is on. You can override it here. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p><div class="row end"><button class="btn p" data-a="sceneok">Done</button></div>`)}
+function dl(name,obj){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([J.stringify(obj,null,1)],{type:'application/json'}));a.download=name;a.click()}
+function pickFile(cb){const f=$('#fi');f.value='';f.onchange=()=>{const x=f.files[0];if(!x)return;const r=new FileReader();r.onload=()=>cb(x.name,String(r.result));r.readAsText(x)};f.click()}
+function toCard(o){const d=o.data||o;return{id:uid(),name:d.name||'Imported',tagline:d.tagline||(d.creator_notes||'').slice(0,140),persona:[d.description,d.personality].filter(Boolean).join('\n\n')||d.persona||'',scenario:d.scenario||'',greeting:d.first_mes||d.greeting||'',examples:d.mes_example||d.examples||'',lore:d.lore||(d.character_book&&d.character_book.entries?d.character_book.entries.map(e=>e.content).join('\n'):'')}}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,id=t.dataset.id,k=t.dataset.k,i=+t.dataset.i,ch=cur&&CH(),dc=()=>docs.find(x=>x.id===id);
+ if(a==='tab'){tab=k;render()}
+ else if(a==='sub'){sub=k;render()}
+ else if(a==='muse'){cur='muse';render()}
+ else if(a==='musenew'){if(busy)return;muse.msgs=[{role:'assistant',content:MUSEHI}];save();render()}
+ else if(a==='musesave'){const m=muse.msgs.at(-1).content;editor(k,{...blank(k),...fromText(k,m)})}
+ else if(a==='back'){if(busy&&ctrl)ctrl.abort();cur=null;render()}
+ else if(a==='open'){cur=id;render()}
+ else if(a==='delchat'){chats=chats.filter(x=>x.id!==id);save();render()}
+ else if(a==='start')startSheet(C(id))
+ else if(a==='begin'){const c=C(id),s=$('#st-s').value,p=$('#st-p').value;close();startChat(c,s,p)}
+ else if(a==='new')editor(k,blank(k))
+ else if(a==='edit'&&k)editor(k,J.parse(J.stringify(byId(K[k].k,id))))
+ else if(a==='draft'){const v=$('#idea').value.trim();if(!v)return toast('Describe it in a line first.');draft(k,v)}
+ else if(a==='savee'){const{k,o}=ed,T=K[k],c={...o};T.f.forEach(([f])=>c[f]=$('#e-'+f).value);if(!(c[T.ti]||'').trim())c[T.ti]=k==='char'?'Unnamed':'Untitled';
+  if(k==='pack')['promptIds','scriptIds'].forEach(q=>c[q]=[...document.querySelectorAll(`input[data-pk=${q}]:checked`)].map(x=>x.value));
+  if(k==='lorebook'){c.enabled=1;c.entries=[];document.querySelectorAll('#lb-entries .card').forEach((card,i)=>{const keys=(card.querySelector('[data-lb=keys]')||{}).value||'';const content=(card.querySelector('[data-lb=content]')||{}).value||'';const always=!!(card.querySelector('[data-lb=always]')||{}).checked;const enabled=!!(card.querySelector('[data-lb=enabled]')||{}).checked;const priority=+(card.querySelector('[data-lb=priority]')||{}).value||0;c.entries.push({id:uid(),keys,content,always,enabled:enabled?1:0,priority});});}
+  const arr=D[T.k],n=arr.findIndex(x=>x.id===c.id);n<0?arr.push(c):arr[n]=c;save();close();if(!cur){tab=k==='char'?'chars':'lib';if(k!=='char')sub=T.k}render();toast('Saved '+c[T.ti])}
+ else if(a==='dele'){D[K[k].k]=D[K[k].k].filter(x=>x.id!==id);if(k==='prompt'||k==='script')D.packs.forEach(p=>p[k+'Ids']=p[k+'Ids'].filter(x=>x!==id));save();close();render()}
+ else if(a==='expc'){const c=C(id);dl(c.name+'.json',{spec:'chara_card_v2',spec_version:'2.0',data:{name:c.name,description:c.persona,scenario:c.scenario,first_mes:c.greeting,mes_example:c.examples,creator_notes:c.tagline,lore:c.lore}})}
+ else if(a==='impc')pickFile((n,s)=>{try{const o=J.parse(s);(Array.isArray(o)?o:[o]).forEach(x=>D.chars.push(toCard(x)));save();render();toast('Imported')}catch{toast('That file is not a character card (.json).')}})
+ else if(a==='scene')scene()
+ else if(a==='sceneok'){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;ch.phys=$('#c-phys')?$('#c-phys').value:'';save();close();render()}
+ else if(a==='go'){busy?ctrl&&ctrl.abort():send()}
+ else if(a==='cp'){navigator.clipboard.writeText(ch.msgs[i].content);toast('Copied')}
+ else if(a==='edit'){ch.msgs[i].edit=1;render()}else if(a==='edc'){delete ch.msgs[i].edit;render()}
+ else if(a==='eds'){ch.msgs[i].content=$('#ed').value;delete ch.msgs[i].edit;save();render()}
+ else if(a==='rate'){const m=ch.msgs[i],v=+t.dataset.v;m.rating=m.rating===v?0:v;const c=C(ch.cid)||{};logs.push({id:uid(),ts:Date.now(),chatId:ch.id,charName:c.name,text:(m.content||'').slice(0,600),rating:m.rating,model:cfg.url});if(logs.length>500)logs=logs.slice(-500);save();render();toast(m.rating===1?'Kept as good example':m.rating===-1?'Marked as bad':'Rating cleared')}
+ else if(a==='proposrules'){proposeRulesFromRatings()}
+ else if(a==='togglerule'){const r=D.rules.find(x=>x.id===id);if(r){r.active=r.active===0?1:0;save();render()}}
+ else if(a==='togglebook'){const b=D.lorebooks.find(x=>x.id===id);if(b){b.enabled=b.enabled===0?1:0;save();render()}}
+ else if(a==='addlbe'){if(!ed||ed.k!=='lorebook')return;ed.o.entries=ed.o.entries||[];ed.o.entries.push({id:uid(),keys:'',content:'',always:false,enabled:1,priority:0});editor('lorebook',ed.o)}
+ else if(a==='dellbe'){if(!ed||ed.k!=='lorebook')return;ed.o.entries=(ed.o.entries||[]).filter((_,j)=>j!==i);editor('lorebook',ed.o)}
+ else if(a==='rew'){if(busy)return;ch.msgs.length=i;save();render()}
+ else if(a==='regen'){if(busy)return;ch.msgs.at(-1).content='';run(ch)}
+ else if(a==='adddoc')pickFile(async(n,s)=>{const d={id:uid(),name:n,len:s.length,idx:0,total:split(s).length,notes:''};await raw(d.id,s);docs.unshift(d);save();render();readDoc(d)})
+ else if(a==='read')readDoc(dc())
+ else if(a==='pause'){rctrl&&rctrl.abort()}
+ else if(a==='deldoc'){if(reading===id){rctrl.abort();reading=null}docs=docs.filter(x=>x.id!==id);raw(id,null);save();render()}
+ else if(a==='notes'){const d=dc();sheet(`<h2>${esc(d.name)}</h2><p class="hint">${d.idx<d.total?`Partial: ${d.idx} of ${d.total} batches read. `:''}Edit the notes freely.</p><label class="f"><textarea id="dn" style="min-height:240px;font:15px/22px var(--read)">${esc(d.notes)}</textarea></label><div class="row"><button class="btn" data-a="dlore" data-id="${id}">Attach as lore</button><button class="btn" data-a="dcard" data-id="${id}" data-k="char">Draft a character</button><button class="btn" data-a="dcard" data-id="${id}" data-k="scen">Draft a scenario</button><span style="flex:1"></span><button class="btn p" data-a="dsave" data-id="${id}">Save</button></div>`)}
+ else if(a==='dsave'){dc().notes=$('#dn').value;save();close()}
+ else if(a==='dlore'){const d=dc();d.notes=$('#dn').value;save();pickLore(d)}
+ else if(a==='dcard'){const d=dc();d.notes=$('#dn').value;save();editor(k,blank(k));draft(k,(k==='char'?'Story notes about a world and its characters. Build the card around the most interesting character, or a narrator if none stands out.':'Story notes about a world and its characters. Build a scenario around its most compelling situation.')+'\n\n'+d.notes)}
+ else if(a==='attach'){const c=C(id),d=docs.find(x=>x.id===t.dataset.d);c.lore=(c.lore?c.lore+'\n\n':'')+d.notes;save();close();render();toast('Attached to '+c.name)}
+ else if(a==='settings')settings()
+ else if(a==='setok'){
+  const prevCtx=cfg.n_ctx, prevTh=cfg.n_threads, prevFa=!!cfg.flash_attn;
+  cfg.user=$('#s-u').value.trim()||'You';cfg.me=$('#s-m').value;cfg.sys=$('#s-sys').value||DEFSYS;
+  cfg.t=+$('#s-t').value;cfg.m=+$('#s-k').value;cfg.mem=+$('#s-c').value;
+  cfg.cloud=!!$('#s-cloud')?.checked;
+  if($('#s-url'))cfg.url=$('#s-url').value.trim()||cfg.url;
+  if($('#s-curl'))cfg.cloudUrl=$('#s-curl').value.trim()||cfg.cloudUrl;
+  if($('#s-ckey'))cfg.apiKey=$('#s-ckey').value;
+  if($('#s-cmodel'))cfg.cloudModel=$('#s-cmodel').value.trim();
+  cfg.embed=!!$('#s-embed')?.checked;cfg.embedTop=+$('#s-etop')?.value||4;
+  cfg.phys=!!$('#s-phys')?.checked;cfg.physMode=($('#s-pmode')&&$('#s-pmode').value)||cfg.physMode||'auto';
+  cfg.embedUrl=($('#s-eurl')&&$('#s-eurl').value.trim())||cfg.embedUrl||'http://127.0.0.1:9182';
+  cfg.embedLazy=!!$('#s-elazy')?.checked;
+  cfg.min_p=+$('#s-minp')?.value||0; cfg.top_p=+$('#s-topp')?.value||1; cfg.top_k=+$('#s-topk')?.value||0;
+  cfg.rep_pen=+$('#s-reppen')?.value||1.05; cfg.dry_mult=+$('#s-drym')?.value||0;
+  cfg.dry_base=+$('#s-dryb')?.value||1.75; cfg.dry_len=+$('#s-drylen')?.value||2; cfg.dry_range=+$('#s-dryr')?.value||2048;
+  cfg.preset=$('#s-preset')?.value||'';
+  cfg.n_ctx=+$('#s-nctx')?.value||4096; cfg.n_threads=+$('#s-nth')?.value||4; cfg.flash_attn=!!$('#s-fa')?.checked;
+  save();close();render();
+  // Restart main server if engine knobs changed
+  if(window.SzopNative && (prevCtx!==cfg.n_ctx || prevTh!==cfg.n_threads || prevFa!==cfg.flash_attn)){
+    try{ SzopNative.setEngine(cfg.n_ctx|0, cfg.n_threads|0, !!cfg.flash_attn); toast('Restarting model server with new engine settings…'); }catch(e){ console.warn(e) }
+  }
+}
+ else if(a==='pickmodel'){try{SzopNative.pickModel()}catch(e){toast('Model picker only works inside the Szop Android app')}}
+ else if(a==='usemodel'){try{SzopNative.useModel(t.dataset.uri);toast('Switching model…')}catch(e){toast('Could not switch model')}}
+ else if(a==='pickdaemon'){try{SzopNative.pickDaemon();toast('Pick a Mamba or small GGUF for Slot 2')}catch(e){toast('Model picker only works inside the Szop Android app')}}
+ else if(a==='usedaemon'){try{SzopNative.useDaemon(t.dataset.uri);toast('Loading Slot 2…')}catch(e){toast('Could not load Slot 2')}}
+ else if(a==='startdaemon'){try{SzopNative.startDaemonJs();toast('Starting Slot 2…')}catch(e){toast('Could not start')}}
+ else if(a==='stopdaemon'){try{SzopNative.stopDaemonJs();toast('Slot 2 stopped')}catch(e){toast('Could not stop')}}
+ else if(a==='cleardaemon'){try{SzopNative.clearDaemonJs();toast('Slot 2 unloaded')}catch(e){toast('Could not unload')}}
+ else if(a==='pickembed'){try{SzopNative.pickEmbed();toast('Pick nomic-embed-text or similar GGUF')}catch(e){toast('Embed picker only works in the Android app')}}
+ else if(a==='useembed'){try{SzopNative.useEmbed(t.dataset.uri);_embedWarm=false;toast('Embed model set (starts when needed)')}catch(e){toast('Could not set embed model')}}
+ else if(a==='test'){if($('#s-cloud'))cfg.cloud=!!$('#s-cloud').checked;if($('#s-url'))cfg.url=$('#s-url').value.trim()||cfg.url;if($('#s-curl'))cfg.cloudUrl=$('#s-curl').value.trim()||cfg.cloudUrl;if($('#s-ckey'))cfg.apiKey=$('#s-ckey').value;if($('#s-cmodel'))cfg.cloudModel=$('#s-cmodel').value.trim();const o=await ping(),x=$('#tst');x.style.color=o.ok?'var(--leaf)':'var(--red)';x.textContent=o.msg}
+ else if(a==='bak'){const cfgSafe={...cfg};delete cfgSafe.apiKey;dl('szop-backup.json',{cfg:cfgSafe,D,chats,docs,muse,raw:Object.fromEntries(await Promise.all(docs.map(async d=>[d.id,await raw(d.id)])))})}
+ else if(a==='rst')pickFile(async(n,s)=>{try{const o=J.parse(s);cfg={...cfg,...o.cfg};for(const q in o.D||{})D[q]=o.D[q];chats=o.chats||chats;docs=o.docs||docs;muse=o.muse||muse;for(const q in o.raw||{})await raw(q,o.raw[q]);save();close();render();toast('Backup restored')}catch{toast('That is not a Szop backup.')}})});
+$('#ss').onclick=e=>{if(e.target.id==='ss')close()};
+const ping=async()=>{
+  try{
+    if(cfg.cloud){
+      if(!cfg.apiKey) return {ok:false,msg:'Add an API key first.'};
+      if(!cfg.cloudModel) return {ok:false,msg:'Set a cloud model id first.'};
+      const base=writerBase();
+      const r=await fetch(base+'/models',{headers:writerHeaders(),signal:AbortSignal.timeout(8000)});
+      if(r.ok) return {ok:true,msg:'Cloud reachable ('+(cfg.cloudModel||'model')+').'};
+      // some providers lock /models — try a tiny chat probe
+      const r2=await fetch(base+'/chat/completions',{method:'POST',headers:writerHeaders(),signal:AbortSignal.timeout(12000),body:J.stringify({model:cfg.cloudModel,max_tokens:1,messages:[{role:'user',content:'hi'}]})});
+      if(r2.ok||r2.status===400) return {ok:true,msg:'Cloud reachable (chat endpoint).'};
+      return {ok:false,msg:'Cloud error HTTP '+r2.status};
+    }
+    const u=(cfg.url||'').replace(/\/$/,'');
+    const r=await fetch(u+'/health',{signal:AbortSignal.timeout(4000)});
+    return r.ok?{ok:true,msg:'Local model server connected.'}:{ok:false,msg:'Local server not reachable.'};
+  }catch(e){return {ok:false,msg:'Could not reach: '+(e.message||'error')}}
+};
+render();ping().then(o=>{if(!o.ok)toast(o.msg||'Model server not reachable yet.')});
+</script>
+</body>
+</html>
