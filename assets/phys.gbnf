@@ -1,15 +1,16 @@
-# Physical-state schema for low-param / Mamba models.
-# Forces exactly five labelled lines — no prose, no markdown.
+# Multi-character physical-state schema (1–6 people).
+# Per-request only — do not load globally on the daemon.
 
-root ::= clothing-line nl posture-line nl contact-line nl markers-line nl tension-line
-
+root ::= block (nl block){0,5}
+block ::= name-line nl clothing-line nl posture-line nl contact-line nl markers-line nl tension-line
+name-line ::= "[" name "]"
+name ::= char{1,40}
 clothing-line ::= "clothing: " text
 posture-line  ::= "posture: " text
 contact-line  ::= "contact: " text
 markers-line  ::= "markers: " text
 tension-line  ::= "tension: " digit "/10"
-
-text ::= char{3,90}
-char ::= [^"\n]
+text ::= char{2,100}
+char ::= [^\n\["]
 digit ::= [1-9] | "10"
 nl ::= "\n"
