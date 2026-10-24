@@ -534,22 +534,13 @@ class MainActivity : Activity() {
                     Log.e("szop", "daemon: missing libllama_server.so")
                     return@thread
                 }
-                // Copy optional grammar from assets if we ever ship one
-                val grammarFile = File(filesDir, "phys.gbnf")
-                try {
-                    assets.open("phys.gbnf").use { inp ->
-                        grammarFile.outputStream().use { inp.copyTo(it) }
-                    }
-                } catch (_: Exception) { /* optional */ }
-
+                // Grammar is applied per-request from the UI for phys updates only.
+                // Do NOT load --grammar-file globally — document reading needs free-form output.
                 val args = mutableListOf(
                     exe.path, "-m", path,
                     "--host", "127.0.0.1", "--port", "9181",
                     "-c", "2048", "-t", "2", "--jinja"
                 )
-                if (grammarFile.exists() && grammarFile.length() > 10) {
-                    args.addAll(listOf("--grammar-file", grammarFile.absolutePath))
-                }
                 Log.i("szop", "daemon llama-server -m $path :9181")
                 val p = ProcessBuilder(args).redirectErrorStream(true).start()
                 daemonProc = p
