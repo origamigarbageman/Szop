@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="23">
+<meta name="szop-build" content="24">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -163,11 +163,11 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 <input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
 <script>
 const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
-window.__SZOP_APP__='szop';window.__SZOP_BUILD__=23;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=24;
 console.info('[Szop] UI build', window.__SZOP_BUILD__);
 // If this page were ever served by Kojot, abort and show a hard error
 if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
-  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 23+.</p></body>';
+  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 24+.</p></body>';
   throw new Error('Szop refused to run on Kojot port');
 }
 const ld=(k,d)=>{try{return J.parse(LS.getItem('sz.'+k))??d}catch{return d}};
@@ -807,12 +807,19 @@ async function updatePhysicalState(ch, c){
   const charName = (c&&c.name)||'Character';
   const prev = (ch.phys||'').trim() || ('['+user+']\\nclothing: unknown\\nposture: unknown\\ncontact: none\\nmarkers: none\\ntension: 3/10\\n['+charName+']\\nclothing: unknown\\nposture: unknown\\ncontact: none\\nmarkers: none\\ntension: 3/10');
   const transcript = physContextMessages(ch, c);
-  const promptText = `You are a silent spatial-state auditor for a roleplay.
-Update physical state ONLY from evidence in the transcript. Do not invent clothing, injuries, or contact that was never described.
-If something is unknown or unchanged, keep the previous value.
-Track every important person who appears (including "${user}" and "${charName}", plus any named third parties who matter). Drop people who left and will not return.
+  const promptText = `You are a silent spatial-state AUDITOR, not a writer.
+Your only job is to SUMMARY the physical situation that has ALREADY happened in the transcript.
 
-Output format — one block per person, exactly five keys each:
+HARD RULES:
+- Describe ONLY facts already shown or clearly implied by past dialogue/narration.
+- FORBIDDEN: future actions, plans, intentions, "about to…", "will…", "then…", or anything that pushes the story forward.
+- FORBIDDEN: inventing clothing, injuries, locations, or contact that was never described.
+- If something is unknown or unchanged, copy the previous value. Do not guess.
+- No prose, no dialogue, no markdown outside the blocks.
+
+Track every important person present (including "${user}" and "${charName}", plus named third parties). Drop people who have left for good.
+
+Output format — one block per person, exactly five keys:
 [${user}]
 clothing: ...
 posture: ...
@@ -826,13 +833,13 @@ contact: ...
 markers: ...
 tension: N/10
 
-Previous state:
+Previous state (carry forward anything not contradicted):
 ${prev}
 
-Full transcript (use all of it):
+Transcript of what already happened:
 ${transcript}
 
-Updated state (blocks only, no prose):`;
+Current physical state only (no future, no story beats):`;
 
   const opts = {t:0.1, m:360, top_k:20, top_p:0.75, min_p:0.05, grammar:PHYS_GBNF};
   try{
