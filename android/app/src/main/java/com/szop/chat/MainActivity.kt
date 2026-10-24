@@ -206,54 +206,66 @@ class MainActivity : Activity() {
         } catch (e: SecurityException) {
             Log.w("szop", "persistable grant failed", e)
         }
-        if (pickingDaemon) {
-            pickingDaemon = false
-            try {
-                openDaemonFromUri(u)
-                prefs.edit()
-                    .putString("daemon_uri", u.toString())
-                    .putString("daemon_name", displayName(u))
-                    .putString("daemon_path", daemonRealPath)
-                    .apply()
-                rememberDaemonRecent(u.toString(), displayName(u), daemonRealPath)
-                startDaemon()
-            } catch (e: Exception) {
-                Log.e("szop", "open daemon model", e)
-            }
-            return
+        // Path resolution can BFS thousands of files under Download — never do that on the UI thread.
+        val wasDaemon = pickingDaemon
+        val wasEmbed = pickingEmbed
+        pickingDaemon = false
+        pickingEmbed = false
+        if (!wasDaemon && !wasEmbed) {
+            msg.visibility = View.VISIBLE
+            web.visibility = View.GONE
+            msg.text = "Locating model…"
         }
-        if (pickingEmbed) {
-            pickingEmbed = false
+        thread {
             try {
-                openEmbedFromUri(u)
-                prefs.edit()
-                    .putString("embed_uri", u.toString())
-                    .putString("embed_name", displayName(u))
-                    .putString("embed_path", embedRealPath)
-                    .apply()
-                rememberEmbedRecent(u.toString(), displayName(u), embedRealPath)
-                // Lazy — do not start until frontend requests embeddings
+                if (wasDaemon) {
+                    openDaemonFromUri(u)
+                    val name = displayName(u)
+                    val path = daemonRealPath
+                    prefs.edit()
+                        .putString("daemon_uri", u.toString())
+                        .putString("daemon_name", name)
+                        .putString("daemon_path", path)
+                        .apply()
+                    rememberDaemonRecent(u.toString(), name, path)
+                    startDaemon()
+                } else if (wasEmbed) {
+                    openEmbedFromUri(u)
+                    val name = displayName(u)
+                    val path = embedRealPath
+                    prefs.edit()
+                        .putString("embed_uri", u.toString())
+                        .putString("embed_name", name)
+                        .putString("embed_path", path)
+                        .apply()
+                    rememberEmbedRecent(u.toString(), name, path)
+                    // Lazy — do not start until frontend requests embeddings
+                } else {
+                    openFromUri(u)
+                    val name = displayName(u)
+                    val path = modelRealPath
+                    prefs.edit()
+                        .putString("model_uri", u.toString())
+                        .putString("model_name", name)
+                        .putString("model_path", path)
+                        .apply()
+                    rememberRecent(u.toString(), name, path)
+                    startServer()
+                }
             } catch (e: Exception) {
-                Log.e("szop", "open embed model", e)
+                Log.e("szop", "open model", e)
+                if (!wasDaemon && !wasEmbed) {
+                    val all = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
+                    runOnUiThread {
+                        msg.visibility = View.VISIBLE
+                        web.visibility = View.GONE
+                        msg.text = "Could not open model:\n${e.message}\n\n" +
+                            (if (!all) "All files access is still OFF for Szop.\n" else "") +
+                            "Put the .gguf in Downloads and pick it from the system file picker (not Drive/cloud).\n\nTap to retry."
+                        msg.setOnClickListener { pick() }
+                    }
+                }
             }
-            return
-        }
-        try {
-            openFromUri(u)
-            prefs.edit()
-                .putString("model_uri", u.toString())
-                .putString("model_name", displayName(u))
-                .putString("model_path", modelRealPath)
-                .apply()
-            rememberRecent(u.toString(), displayName(u), modelRealPath)
-            startServer()
-        } catch (e: Exception) {
-            val all = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
-            msg.text = "Could not open model:\n${e.message}\n\n" +
-                (if (!all) "All files access is still OFF for Szop.\n" else "") +
-                "Put the .gguf in Downloads and pick it from the system file picker (not Drive/cloud).\n\nTap to retry."
-            msg.setOnClickListener { pick() }
-            Log.e("szop", "open model", e)
         }
     }
 

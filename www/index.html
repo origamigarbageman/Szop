@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="16">
+<meta name="szop-build" content="17">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -91,17 +91,17 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 <input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
 <script>
 const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
-window.__SZOP_APP__='szop';window.__SZOP_BUILD__=16;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=17;
 console.info('[Szop] UI build', window.__SZOP_BUILD__);
 // If this page were ever served by Kojot, abort and show a hard error
 if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
-  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 16+.</p></body>';
+  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 17+.</p></body>';
   throw new Error('Szop refused to run on Kojot port');
 }
 const ld=(k,d)=>{try{return J.parse(LS.getItem('sz.'+k))??d}catch{return d}};
 const DEFSYS='You are a skilled roleplay partner. Write only {{char}}\'s next reply. Use *asterisks* for actions and narration, plain "quoted" text for speech. Never speak, act or decide for {{user}}. Stay in character, keep scenes vivid, and move the story forward in 1-3 short paragraphs.';
-const CSYS='You are Szop, a clever kemono raccoon muse who helps the user brainstorm roleplay material. Chat naturally, with a playful scavenger's wit. When the user asks you to write a character, scenario, system prompt or script, write it with each label at the start of its own line. Character: Name:, Tagline:, Persona:, Scenario:, First message:, Example dialogue:. Scenario: Title:, Setting:, Opening:. System prompt: Name:, Content:. Script: Name:, Content:. Keep chatter outside the labelled block short.';
-const SZOP={id:'szop',name:'Szop',tagline:'A scavenger-bard raccoon who guides you through the stories you build.',persona:'Szop is a clever kemono raccoon — soft gray fur, classic dark mask across bright curious eyes, rounded ears that twitch when a plot thickens, and a pink nose that always seems to be sniffing out the next twist. Quick-witted and a little sticky-fingered, he collects stories the way others collect coins. Charming, fiercely loyal, speaks with playful flourish. Wears a patched travelling coat full of pockets, each holding a trinket with a tale.',scenario:'{{user}} meets Szop at a lantern-lit night market where stories are traded like goods.',greeting:'*A masked raccoon face pops out from behind a stall of mismatched teapots, rounded ears perked, paws already full of something shiny.*\n\n"Ah, a fresh pair of ears! Name your tale, friend. Or hand me a character and I\'ll start digging for the good parts."',examples:'',lore:''};
+const CSYS='You are Szop, a clever kemono raccoon muse who helps the user brainstorm roleplay material. Chat naturally, with a playful scavenger\'s wit. When the user asks you to write a character, scenario, system prompt or script, write it with each label at the start of its own line. Character: Name:, Tagline:, Persona:, Scenario:, First message:, Example dialogue:. Scenario: Title:, Setting:, Opening:. System prompt: Name:, Content:. Script: Name:, Content:. Keep chatter outside the labelled block short.';
+const SZOP={id:'szop',name:'Szop',tagline:'A scavenger-bard raccoon who guides you through the stories you build.',persona:'Szop is a clever kemono raccoon - soft gray fur, classic dark mask across bright curious eyes, rounded ears that twitch when a plot thickens, and a pink nose that always seems to be sniffing out the next twist. Quick-witted and a little sticky-fingered, he collects stories the way others collect coins. Charming, fiercely loyal, speaks with playful flourish. Wears a patched travelling coat full of pockets, each holding a trinket with a tale.',scenario:'{{user}} meets Szop at a lantern-lit night market where stories are traded like goods.',greeting:'*A masked raccoon face pops out from behind a stall of mismatched teapots, rounded ears perked, paws already full of something shiny.*\n\n"Ah, a fresh pair of ears! Name your tale, friend. Or hand me a character and I\'ll start digging for the good parts."',examples:'',lore:''};
 const MUSE={id:'szop',name:'Szop, muse'},MUSEHI='*Szop tucks a pencil behind one rounded ear, mask crinkling with a grin.*\n\n"Tell me what to brew: a character, a scenario, a system prompt or a script. Ask, and I\'ll write it out so you can save it with one tap."';
 // entity kinds shared by the editor, library and muse
 const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','Name'],['tagline','Tagline'],['persona','Persona',1],['scenario','Default scenario',1],['greeting','First message',1],['examples','Example dialogue',1],['lore','Lore and notes (always sent to the model)',1]]},
@@ -245,7 +245,8 @@ async function embedText(t){
   const bases = [];
   if(cfg.embedUrl) bases.push(cfg.embedUrl.replace(/\/$/,''));
   bases.push(cfg.url.replace(/\/$/,''));
-  if(cfg.embedUrl && cfg.embedUrl.includes('8082')) await ensureEmbedServer();
+  // Lazy-boot dedicated embed server (9182) when configured; never required for main URL
+  if(cfg.embedUrl && !cfg.embedUrl.includes('9180')) await ensureEmbedServer();
   for(const base of bases){
     try{
       const r = await fetch(base+'/v1/embeddings',{
@@ -872,8 +873,42 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  }
  else if(a==='togglerule'){const r=D.rules.find(x=>x.id===id);if(r){r.active=r.active===0?1:0;save();render()}}
  else if(a==='togglebook'){const b=D.lorebooks.find(x=>x.id===id);if(b){b.enabled=b.enabled===0?1:0;save();render()}}
- else if(a==='addlbe'){if(!ed||ed.k!=='lorebook')return;ed.o.entries=ed.o.entries||[];ed.o.entries.push({id:uid(),keys:'',content:'',always:false,enabled:1,priority:0});editor('lorebook',ed.o)}
- else if(a==='dellbe'){if(!ed||ed.k!=='lorebook')return;ed.o.entries=(ed.o.entries||[]).filter((_,j)=>j!==i);editor('lorebook',ed.o)}
+ else if(a==='addlbe'){
+  if(!ed||ed.k!=='lorebook')return;
+  // Scrape current DOM fields into ed.o so typing is not wiped on re-render
+  const nameEl=$('#e-name'), descEl=$('#e-description');
+  if(nameEl) ed.o.name=nameEl.value;
+  if(descEl) ed.o.description=descEl.value;
+  ed.o.entries=[];
+  document.querySelectorAll('#lb-entries .card').forEach((card)=>{
+    const keys=(card.querySelector('[data-lb=keys]')||{}).value||'';
+    const content=(card.querySelector('[data-lb=content]')||{}).value||'';
+    const always=!!(card.querySelector('[data-lb=always]')||{}).checked;
+    const enabled=!!(card.querySelector('[data-lb=enabled]')||{}).checked;
+    const priority=+(card.querySelector('[data-lb=priority]')||{}).value||0;
+    ed.o.entries.push({id:uid(),keys,content,always,enabled:enabled?1:0,priority});
+  });
+  ed.o.entries.push({id:uid(),keys:'',content:'',always:false,enabled:1,priority:0});
+  editor('lorebook',ed.o);
+ }
+ else if(a==='dellbe'){
+  if(!ed||ed.k!=='lorebook')return;
+  const nameEl=$('#e-name'), descEl=$('#e-description');
+  if(nameEl) ed.o.name=nameEl.value;
+  if(descEl) ed.o.description=descEl.value;
+  const kept=[];
+  document.querySelectorAll('#lb-entries .card').forEach((card,j)=>{
+    if(j===i) return;
+    const keys=(card.querySelector('[data-lb=keys]')||{}).value||'';
+    const content=(card.querySelector('[data-lb=content]')||{}).value||'';
+    const always=!!(card.querySelector('[data-lb=always]')||{}).checked;
+    const enabled=!!(card.querySelector('[data-lb=enabled]')||{}).checked;
+    const priority=+(card.querySelector('[data-lb=priority]')||{}).value||0;
+    kept.push({id:uid(),keys,content,always,enabled:enabled?1:0,priority});
+  });
+  ed.o.entries=kept;
+  editor('lorebook',ed.o);
+ }
  else if(a==='rew'){if(busy)return;ch.msgs.length=i;save();render()}
  else if(a==='regen'){if(busy)return;ch.msgs.at(-1).content='';run(ch)}
  else if(a==='adddoc')pickFile(async(n,s)=>{const d={id:uid(),name:n,len:s.length,idx:0,total:split(s).length,notes:''};await raw(d.id,s);docs.unshift(d);save();render();readDoc(d)})
