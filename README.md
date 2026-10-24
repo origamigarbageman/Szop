@@ -241,6 +241,16 @@ Keyword hits always run. When **Semantic lore** is on, embeddings also retrieve 
 
 ---
 
+## Muse system prompt
+
+Settings → **Muse system prompt** lets you steer the brainstorm partner (tone, genres, hard limits, preferred formats).
+
+- Active style rules from 👍/👎 are still appended automatically every Muse turn.
+- **Import active style rules into Muse prompt** bakes the current active rules into the base Muse prompt so they become permanent guidance.
+- **Reset Muse prompt to default** restores the built-in Szop muse instructions.
+
+---
+
 ## Engine Settings (local llama-server)
 
 | Setting | Flag | Notes |

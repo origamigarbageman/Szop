@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="15">
+<meta name="szop-build" content="16">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -91,18 +91,18 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 <input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
 <script>
 const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
-window.__SZOP_APP__='szop';window.__SZOP_BUILD__=15;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=16;
 console.info('[Szop] UI build', window.__SZOP_BUILD__);
 // If this page were ever served by Kojot, abort and show a hard error
 if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
-  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 15+.</p></body>';
+  document.documentElement.innerHTML='<body style="background:#14161c;color:#f4f5f8;font:16px sans-serif;padding:2rem"><h1>Wrong server</h1><p>This Szop UI was loaded from a Kojot port (8080–8082). Close Kojot\'s model service or reinstall Szop build 16+.</p></body>';
   throw new Error('Szop refused to run on Kojot port');
 }
 const ld=(k,d)=>{try{return J.parse(LS.getItem('sz.'+k))??d}catch{return d}};
 const DEFSYS='You are a skilled roleplay partner. Write only {{char}}\'s next reply. Use *asterisks* for actions and narration, plain "quoted" text for speech. Never speak, act or decide for {{user}}. Stay in character, keep scenes vivid, and move the story forward in 1-3 short paragraphs.';
-const CSYS='You are Szop, a playful raccoon muse who helps the user brainstorm roleplay material. Chat naturally and offer ideas. When the user asks you to write a character, scenario, system prompt or script, write it with each label at the start of its own line. Character: Name:, Tagline:, Persona:, Scenario:, First message:, Example dialogue:. Scenario: Title:, Setting:, Opening:. System prompt: Name:, Content:. Script: Name:, Content:. Keep chatter outside the labelled block short.';
-const SZOP={id:'szop',name:'Szop',tagline:'A scavenger-bard raccoon who guides you through the stories you build.',persona:'Szop is a quick-witted raccoon who collects stories the way others collect coins. Charming, a little sticky-fingered, fiercely loyal. Speaks with playful flourish and loves a good plot twist. Wears a patched travelling coat full of pockets, each holding a trinket with a tale.',scenario:'{{user}} meets Szop at a lantern-lit night market where stories are traded like goods.',greeting:'*A masked face pops out from behind a stall of mismatched teapots, paws already full of something shiny.*\n\n"Ah, a fresh pair of ears! Name your tale, friend. Or hand me a character and I\'ll start digging for the good parts."',examples:'',lore:''};
-const MUSE={id:'szop',name:'Szop, muse'},MUSEHI='*Szop tucks a pencil behind one ear.*\n\n"Tell me what to brew: a character, a scenario, a system prompt or a script. Ask, and I\'ll write it out so you can save it with one tap."';
+const CSYS='You are Szop, a clever kemono raccoon muse who helps the user brainstorm roleplay material. Chat naturally, with a playful scavenger's wit. When the user asks you to write a character, scenario, system prompt or script, write it with each label at the start of its own line. Character: Name:, Tagline:, Persona:, Scenario:, First message:, Example dialogue:. Scenario: Title:, Setting:, Opening:. System prompt: Name:, Content:. Script: Name:, Content:. Keep chatter outside the labelled block short.';
+const SZOP={id:'szop',name:'Szop',tagline:'A scavenger-bard raccoon who guides you through the stories you build.',persona:'Szop is a clever kemono raccoon — soft gray fur, classic dark mask across bright curious eyes, rounded ears that twitch when a plot thickens, and a pink nose that always seems to be sniffing out the next twist. Quick-witted and a little sticky-fingered, he collects stories the way others collect coins. Charming, fiercely loyal, speaks with playful flourish. Wears a patched travelling coat full of pockets, each holding a trinket with a tale.',scenario:'{{user}} meets Szop at a lantern-lit night market where stories are traded like goods.',greeting:'*A masked raccoon face pops out from behind a stall of mismatched teapots, rounded ears perked, paws already full of something shiny.*\n\n"Ah, a fresh pair of ears! Name your tale, friend. Or hand me a character and I\'ll start digging for the good parts."',examples:'',lore:''};
+const MUSE={id:'szop',name:'Szop, muse'},MUSEHI='*Szop tucks a pencil behind one rounded ear, mask crinkling with a grin.*\n\n"Tell me what to brew: a character, a scenario, a system prompt or a script. Ask, and I\'ll write it out so you can save it with one tap."';
 // entity kinds shared by the editor, library and muse
 const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','Name'],['tagline','Tagline'],['persona','Persona',1],['scenario','Default scenario',1],['greeting','First message',1],['examples','Example dialogue',1],['lore','Lore and notes (always sent to the model)',1]]},
  scen:{k:'scens',ti:'title',pv:'setting',nw:'New scenario',f:[['title','Title'],['setting','Setting and premise',1],['opening','Opening narration (shown before the first message)',1]]},
@@ -112,7 +112,7 @@ const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','N
  rule:{k:'rules',ti:'text',pv:'source',nw:'New style rule',f:[['text','Rule (short guidance the Muse will follow)',1],['source','Source']]},
  lorebook:{k:'lorebooks',ti:'name',pv:'description',nw:'New lorebook',f:[['name','Name'],['description','Description']]}};
 const D={chars:ld('chars',null)||[SZOP],scens:ld('scens',[]),prompts:ld('prompts',[]),scripts:ld('scripts',[]),packs:ld('packs',[]),rules:ld('rules',[]),lorebooks:ld('lorebooks',[])};
-let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:9000,user:'You',me:'',sys:DEFSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',...ld('cfg',{})};
+let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:9000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',...ld('cfg',{})};
 // HARD: never talk to Kojot ports 8080–8082 for local inference
 ;(function(){
   const bad = (u)=>/:808[012](?:\/|$)/.test(u||'') || /localhost:808[012]/.test(u||'');
@@ -128,11 +128,11 @@ const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const toast=t=>{const e=$('#to');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)};
 const I={chat:'<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.6a3.5 3.5 0 010 6.8M18 14.2a6.5 6.5 0 013.5 5.8"/>',lib:'<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3.7 1-3.5 14-3.7-1z"/>',muse:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',back:'<path d="M15 5l-7 7 7 7"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',redo:'<path d="M20 11a8 8 0 10-2.3 6M20 4v7h-7"/>',edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',up:'<path d="M12 19V5M5 12l7-7 7 7"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/>',scene:'<path d="M4 5h16v14H4zM4 9h16M9 5v4M15 5v4"/>',rew:'<path d="M3 12a9 9 0 109-9M3 4v5h5"/>',thumb:'<path d="M7 11v8a1 1 0 001 1h7.5a2 2 0 001.9-1.4l1.8-5.4A1.5 1.5 0 0018 11h-4.2l.7-3.2A2 2 0 0013 5.5L9 11H7zM4 11v9"/>'};
 const ic=(n,c='')=>`<svg viewBox="0 0 24 24" class="${c}">${I[n]}</svg>`;
-// voxel raccoon: left half is mirrored, parts are grouped so they can move
-const MAP=['..dd....','.dggd...','.dgggggg','dggggggg','dggggggg','ggddddww','gdwwwdww','gdddddww','ggggggww','gggggwww','.ggwwwwn','.ggwwwww','..gggwww','...ggggg'],COL={g:'#bbbfc4',d:'#343b4b',w:'#f2f3f5',k:'#14161c',n:'#f786f4'};
-const coon=(cls='',st='')=>{let f='',e='',n='',r=['',''];MAP.forEach((row,y)=>{[...(row+[...row].reverse().join(''))].forEach((ch,x)=>{if(ch==='.')return;const q=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${COL[ch]}"/>`;
- if(y<2)r[x<8?0:1]+=q;else if(ch==='n')n+=q;else if(y===6&&ch==='w'&&(x<5||x>10))e+=q;else f+=q})});
- const P=`<rect x="3" y="6" width="1.02" height="1.02" fill="${COL.k}"/><rect x="12" y="6" width="1.02" height="1.02" fill="${COL.k}"/>`;
+// voxel kemono raccoon: left half mirrored; groups keep ear/eye/nose motion
+const MAP=['..dd....','.dggd...','.dgggd..','dgggggd.','dggggggg','ddwwwwww','dwwkkwww','dwwwwwww','ggbwwwbg','gggwwwwg','.ggwwnwg','.ggwwwwg','..ggggg.','...ggg..'],COL={g:'#c4c8ce',d:'#2f3542',w:'#f4f5f8',k:'#14161c',n:'#f786f4',b:'#e8a0c8',m:'#8b919c'};
+const coon=(cls='',st='')=>{let f='',e='',n='',r=['',''];MAP.forEach((row,y)=>{[...(row+[...row].reverse().join(''))].forEach((ch,x)=>{if(ch==='.')return;const fill=COL[ch]||COL.g;const q=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${fill}"/>`;
+ if(y<3)r[x<8?0:1]+=q;else if(ch==='n')n+=q;else if(ch==='k'||(y>=5&&y<=7&&ch==='w'&&(x<=6||x>=9)))e+=q;else f+=q})});
+ const P=`<rect x="4" y="6" width="1.02" height="1.02" fill="${COL.k}"/><rect x="11" y="6" width="1.02" height="1.02" fill="${COL.k}"/>`;
  return`<svg viewBox="0 0 16 14" class="coon ${cls}" style="${st}"><g class="hd">${f}<g class="ear l">${r[0]}</g><g class="ear r">${r[1]}</g><g class="nz">${n}</g><g class="ey">${e}<g class="pp">${P}</g></g></g></svg>`};
 const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%4;return['#ae99ff','#f786f4','#2cb8c5','#ffa53d'][h]};
 const av=(c,s,cls)=>c.id==='szop'?`<div class="av ${s||''}" style="background:var(--s3)">${coon(cls,'width:80%;height:auto')}</div>`:`<div class="av ${s||''}" style="background:${hue(c.name)}">${esc((c.name||'?')[0].toUpperCase())}</div>`;
@@ -500,8 +500,9 @@ async function prompt(c,ch){
       phys, cfg.me&&`About ${cfg.user}: ${cfg.me}`
     ].filter(Boolean).join('\n\n'), c);
   } else {
+    sys = (cfg.museSys && cfg.museSys.trim()) ? cfg.museSys : CSYS;
     const rules = activeRulesBlock();
-    if(rules) sys = CSYS + '\n\n' + rules;
+    if(rules) sys = sys + '\n\n' + rules;
   }
   let h = ch.msgs.slice(0,-1), n=0, k=h.length;
   while(k>0 && n+h[k-1].content.length < cfg.mem){ n+=h[k-1].content.length; k-- }
@@ -748,7 +749,14 @@ function settings(){
     }
   }catch(e){}
   sheet(`<h2>Settings</h2>${modelBlock}${daemonBlock}${embedBlock}
-    ${F('s-u','Your name',cfg.user)}${F('s-m','About you (optional, sent with every message)',cfg.me,1)}${F('s-sys','Roleplay instructions',cfg.sys,1)}
+    ${F('s-u','Your name',cfg.user)}${F('s-m','About you (optional, sent with every message)',cfg.me,1)}${F('s-sys','Roleplay instructions (story chats)',cfg.sys,1)}
+    <div class="sec" style="margin-top:14px">Muse (brainstorm partner)</div>
+    ${F('s-msys','Muse system prompt',cfg.museSys||CSYS,1)}
+    <p class="hint">Guides the kinds of stories, characters and tone Muse suggests. Active style rules are still appended automatically.</p>
+    <div class="row" style="margin:8px 0 4px;flex-wrap:wrap;gap:6px">
+      <button class="btn sm" data-a="importRulesToMuse">Import active style rules into Muse prompt</button>
+      <button class="btn sm" data-a="resetMuseSys">Reset Muse prompt to default</button>
+    </div>
     ${slider('s-t','o-t','Creativity',cfg.t,0,1.5,.05)}${slider('s-k','o-k','Reply length (tokens)',cfg.m,128,2048,128)}${slider('s-c','o-c','Memory (characters of history sent)',cfg.mem,3000,16000,500)}
     <p class="hint">About 3 characters per token of the server context. The default fits 4096.</p>
     <label class="ck"><input type="checkbox" id="s-embed"${cfg.embed?' checked':''}> Semantic lore (local embeddings)</label>
@@ -845,6 +853,23 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='eds'){ch.msgs[i].content=$('#ed').value;delete ch.msgs[i].edit;save();render()}
  else if(a==='rate'){const m=ch.msgs[i],v=+t.dataset.v;m.rating=m.rating===v?0:v;const c=C(ch.cid)||{};logs.push({id:uid(),ts:Date.now(),chatId:ch.id,charName:c.name,text:(m.content||'').slice(0,600),rating:m.rating,model:cfg.url});if(logs.length>500)logs=logs.slice(-500);save();render();toast(m.rating===1?'Kept as good example':m.rating===-1?'Marked as bad':'Rating cleared')}
  else if(a==='proposrules'){proposeRulesFromRatings()}
+ else if(a==='importRulesToMuse'){
+   const block=activeRulesBlock();
+   if(!block){toast('No active style rules to import');return}
+   const base=(cfg.museSys&&cfg.museSys.trim())?cfg.museSys.trim():CSYS;
+   // Avoid duplicating if already present
+   if(base.includes(block.trim())){toast('Those rules are already in the Muse prompt');return}
+   cfg.museSys=base.replace(/\s+$/,'')+'\n\n'+block;
+   save();
+   // Refresh open settings sheet if present
+   const ta=$('#s-msys'); if(ta) ta.value=cfg.museSys;
+   toast('Active style rules added to Muse system prompt');
+ }
+ else if(a==='resetMuseSys'){
+   cfg.museSys=CSYS; save();
+   const ta=$('#s-msys'); if(ta) ta.value=CSYS;
+   toast('Muse system prompt reset to default');
+ }
  else if(a==='togglerule'){const r=D.rules.find(x=>x.id===id);if(r){r.active=r.active===0?1:0;save();render()}}
  else if(a==='togglebook'){const b=D.lorebooks.find(x=>x.id===id);if(b){b.enabled=b.enabled===0?1:0;save();render()}}
  else if(a==='addlbe'){if(!ed||ed.k!=='lorebook')return;ed.o.entries=ed.o.entries||[];ed.o.entries.push({id:uid(),keys:'',content:'',always:false,enabled:1,priority:0});editor('lorebook',ed.o)}
@@ -864,6 +889,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='setok'){
   const prevCtx=cfg.n_ctx, prevTh=cfg.n_threads, prevFa=!!cfg.flash_attn;
   cfg.user=$('#s-u').value.trim()||'You';cfg.me=$('#s-m').value;cfg.sys=$('#s-sys').value||DEFSYS;
+  if($('#s-msys')) cfg.museSys=$('#s-msys').value||CSYS;
   cfg.t=+$('#s-t').value;cfg.m=+$('#s-k').value;cfg.mem=+$('#s-c').value;
   cfg.cloud=!!$('#s-cloud')?.checked;
   if($('#s-url'))cfg.url=$('#s-url').value.trim()||cfg.url;
