@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="24">
+<meta name="szop-build" content="25">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -184,7 +184,9 @@ const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','N
  rule:{k:'rules',ti:'text',pv:'source',nw:'New style rule',f:[['text','Rule (short guidance the Muse will follow)',1],['source','Source']]},
  lorebook:{k:'lorebooks',ti:'name',pv:'description',nw:'New lorebook',f:[['name','Name'],['description','Description']]}};
 const D={chars:ld('chars',null)||[SZOP],scens:ld('scens',[]),prompts:ld('prompts',[]),scripts:ld('scripts',[]),packs:ld('packs',[]),rules:ld('rules',[]),lorebooks:ld('lorebooks',[])};
-let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:9000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',...ld('cfg',{})};
+let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:2750,scriptTimeout:1500,physTimeout:6000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',...ld('cfg',{})};
+// History memory is now budgeted in TOKENS (was characters). Migrate old saves once.
+{const _sv=ld('cfg',{});if(_sv.memUnit!=='tok'){cfg.mem=(_sv.mem!=null)?Math.min(8000,Math.max(1000,Math.round((+_sv.mem||9000)/3.4/250)*250)):2750;cfg.memUnit='tok'}}
 // HARD: never talk to Kojot ports 8080–8082 for local inference
 ;(function(){
   const bad = (u)=>/:808[012](?:\/|$)/.test(u||'') || /localhost:808[012]/.test(u||'');
@@ -238,6 +240,7 @@ const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%4;return['#ae99f
 const av=(c,s,cls)=>c.id==='szop'?`<div class="av ${s||''}" style="background:var(--s3)">${coon(cls,'width:80%;height:auto')}</div>`:`<div class="av ${s||''}" style="background:${hue(c.name)}">${esc((c.name||'?')[0].toUpperCase())}</div>`;
 const db=new Promise(r=>{const q=indexedDB.open('szop',1);q.onupgradeneeded=()=>q.result.createObjectStore('raw');q.onsuccess=()=>r(q.result)});
 const raw=async(id,v)=>{const d=await db;return new Promise(r=>{const o=d.transaction('raw',v===undefined?'readonly':'readwrite').objectStore('raw'),q=v===undefined?o.get(id):v===null?o.delete(id):o.put(v,id);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
+const rawRange=async(prefix)=>{const d=await db;return new Promise(r=>{const out=[];try{const q=d.transaction('raw','readonly').objectStore('raw').openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));q.onsuccess=()=>{const c=q.result;if(c){out.push([c.key,c.value]);c.continue()}else r(out)};q.onerror=()=>r(out)}catch(e){r(out)}})};
 
 const POWER_PRESETS={
   aura_moe_rp:{label:'Aura-MoE / Llama-3 Creative (ERP)',t:0.95,min_p:0.06,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.8,dry_base:1.75,dry_len:2,dry_range:2048,desc:'Unlocks rich vocabulary via Min-P while DRY suppresses purple-prose repetition loops.'},
@@ -317,6 +320,421 @@ async function llm(msgs,o={}){
   for(;;){const{done,value}=await rd.read();if(done)break;b+=dc.decode(value,{stream:true});let i;while((i=b.indexOf('\n'))>=0){const l=b.slice(0,i).trim();b=b.slice(i+1);if(!l.startsWith('data:'))continue;const d=l.slice(5).trim();if(d==='[DONE]')continue;try{const t=J.parse(d).choices[0].delta.content;if(t){out+=t;o.on&&o.on(out)}}catch{}}}return out.trim()}
 const mac=(t,c)=>(t||'').replace(/{{char}}/gi,c?c.name:'').replace(/{{user}}/gi,cfg.user);
 const C=id=>id==='muse'?MUSE:D.chars.find(c=>c.id===id),CH=()=>cur==='muse'?muse:chats.find(c=>c.id===cur),byId=(k,id)=>D[k].find(x=>x.id===id);
+/* <<SZOP-PURE-A */
+/* ===== cmpack mini-engine (token-lean structured text) =====
+   @label n=N / #col1|col2 header + pipe rows, and dot.notation=value lines. */
+const cmCell=(v,m=160)=>{
+  if(v==null) return '';
+  let s=typeof v==='object'?J.stringify(v):String(v);
+  s=s.replace(/\\/g,'\\\\').replace(/\|/g,'\\|').replace(/\r?\n/g,'\\n');
+  return s.length>m?s.slice(0,m-1)+'…':s;
+};
+function pack(label,v,max=50,cellMax=160){
+  if(Array.isArray(v)){
+    if(!v.length) return '@'+label+' n=0';
+    const rs=v.slice(0,max);
+    const cols=[...new Set(rs.flatMap(r=>Object.keys(r||{})))];
+    return '@'+label+' n='+v.length+'\n#'+cols.join('|')+'\n'+
+      rs.map(r=>cols.map(c=>cmCell((r||{})[c],cellMax)).join('|')).join('\n');
+  }
+  if(v&&typeof v==='object'){
+    const lines=[];
+    for(const [k,x] of Object.entries(v)){
+      if(x&&typeof x==='object') lines.push(pack(label+'.'+k,x,max,cellMax));
+      else lines.push(label+'.'+k+'='+cmCell(x,500));
+    }
+    return lines.join('\n');
+  }
+  return label+'='+cmCell(v,500);
+}
+// split one table row on unescaped pipes and undo cmCell's escaping
+function cmSplit(line){
+  const out=[];let cur='';
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(ch==='\\'&&i+1<line.length){const n=line[++i];cur+=n==='n'?'\n':n;continue}
+    if(ch==='|'){out.push(cur);cur='';continue}
+    cur+=ch;
+  }
+  out.push(cur);return out;
+}
+// Lenient parser for model-emitted deltas. Returns ORDERED [key,value] pairs
+// (not an object) so "user.posture" and "You.posture" can't clobber each other.
+function unpackDeltas(text){
+  const out=[];
+  for(let line of String(text||'').split(/\r?\n/)){
+    line=line.trim().replace(/^[-*•>\s]+/,'').replace(/^@/,'').replace(/^`+|`+$/g,'').trim();
+    if(!line||line[0]==='#'||/^none\b/i.test(line)) continue;
+    const m=line.match(/^([^=:]{1,60}?)\s*[=:]\s*(.+)$/);
+    if(m) out.push([m[1].trim(),m[2].trim()]);
+  }
+  return out;
+}
+
+/* ===== Token estimation (replaces raw character counting) ===== */
+const TOK={cpt:3.4,ok:false,seen:new Set()};
+const estTok=s=>Math.ceil(String(s||'').length/TOK.cpt);
+// One-shot calibration against llama-server's real tokenizer (best effort, local only)
+async function calibrateTokens(sample,key){
+  if(cfg.cloud||!sample||TOK.seen.has(key)) return;
+  TOK.seen.add(key);
+  try{
+    const s=String(sample).slice(0,6000);
+    const r=await fetch((cfg.url||'').replace(/\/$/,'')+'/tokenize',{method:'POST',headers:{'Content-Type':'application/json'},body:J.stringify({content:s}),signal:AbortSignal.timeout(1500)});
+    if(!r.ok) return;
+    const j=await r.json(), n=j&&j.tokens&&j.tokens.length;
+    if(n>20){
+      const ratio=Math.min(6,Math.max(2,s.length/n))*0.95; // 5% safety margin
+      TOK.cpt=TOK.ok?(TOK.cpt+ratio)/2:ratio; TOK.ok=true;
+    }
+  }catch{}
+}
+
+/* ===== Pre-flight spatial state (script heuristics + micro-agent deltas) ===== */
+const SP_ACTOR_FIELDS=['posture','holding','contact','clothing','markers'];
+const SP_ENV_FIELDS=['location','distance','tension','props'];
+const SP_ALIAS={loc:'location',place:'location',dist:'distance',pos:'posture',position:'posture',
+  held:'holding',hold:'holding',item:'holding',items:'holding',wearing:'clothing',outfit:'clothing',
+  clothes:'clothing',touch:'contact',mark:'markers',injuries:'markers',prop:'props',environment_props:'props'};
+const spNew=()=>({location:'',distance:'',tension:'',props:[],actors:{}});
+const spClone=v=>v==null?null:J.parse(J.stringify(v));
+function spClean(v,max=100){
+  let s=String(v==null?'':v).replace(/\s+/g,' ').trim().replace(/^["'*_`]+|["'*_`]+$/g,'').replace(/[.;,]+$/,'').trim();
+  if(!s||/^(unchanged|no change|same|n\/a|na|unknown|\?+|-+|null|undefined|not mentioned|unspecified)$/i.test(s)) return null;
+  return s.slice(0,max);
+}
+function spResolveName(sp,raw,ctx){
+  const n=String(raw||'').trim().replace(/^\{\{|\}\}$/g,'').replace(/^["'*]+|["'*]+$/g,'').trim();
+  if(!n||n.length>40) return null;
+  const l=n.toLowerCase(),U=ctx.user.toLowerCase(),Ch=ctx.char.toLowerCase();
+  if(['you','user','player','me','i'].includes(l)||l===U) return ctx.user;
+  if(['char','character','npc'].includes(l)||l===Ch||Ch.split(/\s+/)[0]===l) return ctx.char;
+  for(const k of Object.keys(sp.actors||{})) if(k.toLowerCase()===l) return k;
+  return n;
+}
+// Apply ordered [key,value] deltas. Keys: "env.distance", "You.posture", "distance" (env), "Bob.present".
+function spApply(sp,pairs,ctx){
+  let changed=0; sp.actors=sp.actors||{};
+  for(const [rawK,rawV] of pairs){
+    const key=String(rawK).replace(/^state\./i,'').trim();
+    const dot=key.lastIndexOf('.');
+    const who=dot>0?key.slice(0,dot):null;
+    let field=(dot>0?key.slice(dot+1):key).trim().toLowerCase().replace(/\s+/g,'_');
+    field=SP_ALIAS[field]||field;
+    if(!who||/^(env|environment|scene|world|room)$/i.test(who.trim())){
+      if(!SP_ENV_FIELDS.includes(field)) continue;
+      let v=spClean(rawV,field==='props'?200:100); if(v==null) continue;
+      if((field==='location'||field==='distance')&&/^none$/i.test(v)) continue;
+      if(field==='tension'){const n=parseInt(v,10);if(!isFinite(n))continue;v=Math.min(10,Math.max(1,n))+'/10'}
+      if(field==='props'){
+        const arr=v.split(/\s*[,;]\s*/).map(x=>x.trim()).filter(Boolean).slice(0,8);
+        if(arr.length&&J.stringify(sp.props)!==J.stringify(arr)){sp.props=arr;changed++}
+        continue;
+      }
+      if(sp[field]!==v){sp[field]=v;changed++}
+      continue;
+    }
+    const name=spResolveName(sp,who,ctx); if(!name) continue;
+    if(field==='present'){
+      if(/^(no|false|left|gone|absent|away|out)/i.test(String(rawV).trim())&&name!==ctx.user&&name!==ctx.char&&sp.actors[name]){delete sp.actors[name];changed++}
+      continue;
+    }
+    if(!SP_ACTOR_FIELDS.includes(field)) continue;
+    const v=spClean(rawV); if(v==null) continue;
+    if(field==='posture'&&/^none$/i.test(v)) continue;
+    if(!sp.actors[name]){ if(Object.keys(sp.actors).length>=6) continue; sp.actors[name]={}; }
+    if(sp.actors[name][field]!==v){sp.actors[name][field]=v;changed++}
+  }
+  return changed;
+}
+function spEnsure(sp,name){ if(name&&!sp.actors[name]) sp.actors[name]={}; return sp }
+
+// cmpack view of the state. full=true keeps empty columns (used by the Scene editor).
+function spPack(sp,full=false){
+  if(!sp) return '';
+  const env={};
+  for(const f of ['location','distance','tension']) if(sp[f]) env[f]=sp[f];
+  if(sp.props&&sp.props.length) env.props=sp.props.join(', ');
+  const rows=Object.entries(sp.actors||{}).map(([name,a])=>{
+    const r={name};
+    for(const f of SP_ACTOR_FIELDS) if(full||a[f]) r[f]=a[f]||'';
+    return r;
+  });
+  const parts=[];
+  if(full) parts.push('@env\n'+pack('env',{location:sp.location||'',distance:sp.distance||'',tension:sp.tension||'',props:(sp.props||[]).join(', ')},50,200));
+  else if(Object.keys(env).length) parts.push('@env\n'+pack('env',env,50,200));
+  if(rows.length&&(full||rows.some(r=>Object.keys(r).length>1))) parts.push(pack('actors',rows,8,120));
+  return parts.join('\n');
+}
+// The block injected next to the newest turn (strong recency, one cheap table)
+function spatialBlock(sp){
+  const body=spPack(sp,false); if(!body) return '';
+  return '[Scene state — authoritative. Keep positions, distances, held items and clothing consistent with it; do not teleport or conjure items.]\n'+body;
+}
+function spSummary(sp){
+  if(!sp) return '';
+  const bits=[];
+  if(sp.location) bits.push(sp.location);
+  if(sp.distance) bits.push(sp.distance);
+  for(const [n,a] of Object.entries(sp.actors||{})){
+    const d=[a.posture,a.holding&&a.holding!=='none'?'holding '+a.holding:''].filter(Boolean).join(', ');
+    if(d) bits.push(n+': '+d);
+  }
+  return bits.join(' · ');
+}
+// Parse the Scene editor text (cmpack) back into a state object
+function spFromText(text,ctx){
+  const sp=spNew(); let cols=null,inActors=false;
+  for(const raw of String(text||'').split(/\r?\n/)){
+    const line=raw.trim(); if(!line) continue;
+    if(/^@actors\b/i.test(line)){inActors=true;cols=null;continue}
+    if(line[0]==='@'){inActors=false;continue}
+    if(inActors){
+      if(line[0]==='#'){cols=cmSplit(line.slice(1)).map(c=>c.trim().toLowerCase());continue}
+      if(!cols) continue;
+      const cells=cmSplit(line),rec={};
+      cols.forEach((c,i)=>rec[c]=(cells[i]||'').trim());
+      const nm=rec.name; if(!nm||Object.keys(sp.actors).length>=6) continue;
+      const a={};
+      for(const f of SP_ACTOR_FIELDS){const v=spClean(rec[f]);if(v!=null)a[f]=v}
+      sp.actors[nm]=a; continue;
+    }
+    const m=line.match(/^env\.([a-z_]+)\s*=\s*(.*)$/i);
+    if(m) spApply(sp,[['env.'+m[1],m[2].replace(/\\(.)/g,(x,c)=>c==='n'?'\n':c)]],ctx); // undo cmCell escaping
+  }
+  return sp;
+}
+// Old free-form "[Name]\nclothing: …" blocks (previous phys format) → state
+function spFromLegacy(text){
+  const sp=spNew(); let cur=null;
+  for(const line of String(text||'').split(/\n+/)){
+    const nm=line.match(/^\s*\[([^\]]+)\]\s*$/);
+    if(nm){cur=nm[1].trim();if(Object.keys(sp.actors).length<6&&!sp.actors[cur])sp.actors[cur]={};continue}
+    const m=line.match(/^\s*(clothing|posture|contact|markers|tension)\s*[:\-]\s*(.+)$/i);
+    if(m&&cur&&sp.actors[cur]){
+      const k=m[1].toLowerCase(),v=spClean(m[2]);
+      if(v==null) continue;
+      if(k==='tension'){ if(!sp.tension){const n=parseInt(v,10);if(isFinite(n))sp.tension=Math.min(10,Math.max(1,n))+'/10'} }
+      else sp.actors[cur][k]=v;
+    }
+  }
+  return sp;
+}
+
+/* Stage 1 — rule engine: 0 ms, 0 tokens. Returns ordered [key,value] pairs.
+   Ignores quoted dialogue, clauses whose subject is someone else, and negations. */
+const SP_NOT_ITEMS=new Set(['breath','breaths','step','steps','look','glance','gaze','attention','eyes','eye','hand','hands','arm','arms','hair','chin','chair','seat','door','handle','deep','long','moment','second','seconds','minute','pace','speed','slack','distance','courage','nerve','smile','face','head','it','that','this','him','her','them','me','you','something','nothing','one','some','slowly','quickly','quietly']);
+function spLastMatch(low,rx){
+  const g=new RegExp(rx.source,rx.flags.includes('g')?rx.flags:rx.flags+'g');
+  let m,last=null; while((m=g.exec(low))){last=m;if(m[0]==='')g.lastIndex++} return last;
+}
+const SP_NEG=/\b(?:don'?t|do not|didn'?t|won'?t|will not|can'?t|cannot|never|not|refuse to|without)\s+(?:\w+\s+){0,2}$/;
+function parseSpatialHeuristics(text,ctx){
+  const out=[]; if(!text) return out;
+  const U=ctx.user, chLow=(ctx.char||'').toLowerCase();
+  const t=String(text).replace(/"[^"]*"|“[^”]*”/g,' ');
+  const POSTURE=[
+    [/\b(?:kneel(?:s|ed|ing)?|knelt)\b/,'kneeling'],
+    [/\b(?:crouch(?:es|ed|ing)?|duck(?:s|ed|ing)?\s+(?:down|behind|low)|squat(?:s|ted|ting)?)\b/,'crouching'],
+    [/\b(?:sit(?:s|ting)?|sat|take(?:s)?\s+a\s+seat|settle(?:s)?\s+(?:in|down|into))\b/,'sitting'],
+    [/\b(?:lie|lies|lay|lays|lying)\s+(?:down|back|on|flat|still)\b/,'lying down'],
+    [/\bstand(?:s|ing)?\b(?!\s+(?:him|her|it|them|this|that|you|me|for)\b)/,'standing'],
+    [/\b(?:stood|(?:get|gets|got)\s+up|(?:rise|rises|rose)\b|on\s+(?:my|his|her)\s+feet)/,'standing']
+  ];
+  const AWAY=/\b(?:step(?:s|ped)?\s+back|back(?:s|ed)?\s+(?:away|off|up)|retreat(?:s|ed)?|put(?:s)?\s+(?:some\s+)?distance|move(?:s|d)?\s+away|keep(?:s)?\s+(?:my\s+)?distance|jump(?:s|ed)?\s+back|recoil(?:s|ed)?)\b/;
+  const NEAR=/\b(?:step(?:s|ped)?\s+(?:closer|forward)|move(?:s|d)?\s+closer|approach(?:es|ed)?|close(?:s|d)?\s+the\s+(?:distance|gap)|walk(?:s|ed)?\s+up\s+to|sidle(?:s|d)?\s+(?:up|closer))\b/;
+  const TOUCH=/\b(?:lean(?:s|ed)?\s+in|press(?:es|ed)?\s+(?:against|close)|hug(?:s|ged)?|embrace(?:s|d)?)\b/;
+  const BREAK=/\b(?:pull(?:s|ed)?\s+away|let(?:s)?\s+go|shove(?:s|d)?\s+(?:off|away)|shake(?:s|d)?\s+(?:free|off)|break(?:s)?\s+(?:free|away)|wrench(?:es|ed)?\s+free)\b/;
+  const DRAW=/\b(?:draw(?:s|ing)?|drew|pull(?:s|ed)?\s+out|take(?:s)?\s+out|took\s+out|grab(?:s|bed)?|pick(?:s|ed)?\s+up|unsheathe(?:s|d)?|equip(?:s|ped)?|wield(?:s|ed)?|brandish(?:es|ed)?|produce(?:s|d)?|retrieve(?:s|d)?)\s+(?:(?:a|an|the|my|his|her|their|some|one)\s+)?([a-z][a-z0-9'_-]*(?:\s+[a-z][a-z0-9'_-]*){0,3})/;
+  const STOW=/\b(?:drop(?:s|ped)?\s+(?:the|my|it|his|her|everything)\b|put(?:s)?\s+(?:it|them|the\s+\w+|my\s+\w+)\s+(?:away|down)|set(?:s)?\s+(?:it\s+)?down|holster(?:s|ed)?|sheathe(?:s|d)?|stow(?:s|ed)?|pocket(?:s|ed)?)\b/;
+  for(let clause of t.split(/[.!?*\n;]+/)){
+    clause=clause.trim(); if(clause.length<3) continue;
+    const low=clause.toLowerCase();
+    if(/^(he|she|they|it)\b/.test(low)||(chLow&&low.startsWith(chLow+' '))) continue;
+    const ok=(m)=>m&&!SP_NEG.test(low.slice(0,m.index));
+    // posture: the latest non-negated cue in the clause wins
+    let best=null;
+    for(const [rx,val] of POSTURE){const m=spLastMatch(low,rx);if(ok(m)&&(!best||m.index>best.i))best={i:m.index,v:val}}
+    if(best) out.push([U+'.posture',best.v]);
+    // distance
+    let d=null;
+    for(const [rx,val] of [[AWAY,'out of reach (backed away)'],[NEAR,'close (arm\'s length)'],[TOUCH,'touching distance']]){
+      const m=spLastMatch(low,rx); if(ok(m)&&(!d||m.index>d.i)) d={i:m.index,v:val};
+    }
+    if(d) out.push(['env.distance',d.v]);
+    if(ok(spLastMatch(low,BREAK))) out.push([U+'.contact','none']);
+    // held item: draw vs stow, later cue wins
+    const dm=DRAW.exec(low), sm=spLastMatch(low,STOW);
+    let item=null;
+    if(dm&&ok(dm)){
+      const phrase=dm[1].split(/\s+(?:and|then|while|with|from|out|into|at|toward|towards|to|as|before|but|so|in|on|off|up|down|away|back|over|behind|under|near|beside|against|for|by)\b/)[0].trim();
+      const w=phrase.split(/\s+/);
+      if(phrase&&phrase.length<=30&&!SP_NOT_ITEMS.has(w[0])&&!SP_NOT_ITEMS.has(w[w.length-1])) item={i:dm.index,v:phrase};
+    }
+    if(sm&&ok(sm)&&(!item||sm.index>item.i)) item={i:sm.index,v:'none'};
+    if(item) out.push([U+'.holding',item.v]);
+  }
+  return out;
+}
+
+// Stage 2 — micro-agent prompt: only what CHANGED, flat key=value lines
+function buildDeltaMessages(sp,prevText,userText,ctx){
+  const sys='You are a scene-physics tracker. Compare the CURRENT STATE with what just happened and list ONLY the physical facts that CHANGED.\n'+
+    'One change per line: Name.field=value or env.field=value\n'+
+    'Person fields: posture, holding, contact, clothing, markers. Scene fields: location, distance, tension (1-10), props. Use Name.present=no when someone leaves.\n'+
+    'Facts only. No plans, no story, no commentary. If nothing changed output: none\n'+
+    'Example output:\nenv.distance=5 meters, behind cover\nYou.posture=crouching behind dumpster\nYou.holding=silenced pistol';
+  const state=spPack(sp,false)||'(empty — infer from the text)';
+  const prev=String(prevText||'').trim().slice(-1200);
+  const user='CURRENT STATE\n'+state+'\n\n'+
+    (prev?'PREVIOUS REPLY ('+ctx.char+')\n'+prev+'\n\n':'')+
+    'LATEST TURN ('+ctx.user+')\n'+String(userText||'').trim().slice(0,800)+'\n\nCHANGES:';
+  return [{role:'system',content:sys},{role:'user',content:user}];
+}
+/* SZOP-PURE-A>> */
+
+/* <<SZOP-PURE-WORKER */
+/* ===== Isolated script runtime (Web Worker) =====
+   __szopScriptWorker is stringified and run inside the Worker — it must stay self-contained. */
+function __szopScriptWorker(){
+  let seq=0;const pend=new Map();let C=null;const replyFns=[];
+  const rpc=(m,a)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej});postMessage({t:'rpc',id,m,a})});
+  const jclone=v=>{try{return JSON.parse(JSON.stringify(v===undefined?{}:v))}catch(e){return {}}};
+  const fmt=a=>a.map(x=>{if(typeof x==='string')return x;try{return JSON.stringify(x)}catch(e){return String(x)}}).join(' ');
+  function build(s){
+    const st={persona:s.persona,scenario:s.scenario,examples:s.examples,injects:[],logs:[],next:{}};
+    const ctx={
+      chat:s.chat,
+      character:{
+        get personality(){return st.persona},set personality(v){st.persona=String(v||'')},
+        get scenario(){return st.scenario},set scenario(v){st.scenario=String(v||'')},
+        get example_dialogs(){return st.examples},set example_dialogs(v){st.examples=String(v||'')},
+        name:s.charName,lore:s.charLore
+      },
+      state:s.state,private:s.priv,global:s.glob,
+      console:{log:(...a)=>{st.logs.push(fmt(a))}},
+      Math,Date,
+      roll:(n=1,sides=6)=>{let t=0;for(let i=0;i<n;i++)t+=1+Math.floor(Math.random()*sides);return t},
+      pick:(arr)=>{if(!arr||!arr.length)return null;return arr[Math.floor(Math.random()*arr.length)]},
+      weighted:(items)=>{
+        const list=(items||[]).map(x=>typeof x==='object'&&x&&'v' in x?x:{w:1,v:x});
+        const sum=list.reduce((a,x)=>a+(+x.w||0),0)||1;let r=Math.random()*sum;
+        for(const x of list){r-=(+x.w||0);if(r<=0)return x.v}
+        return list.length?list[list.length-1].v:undefined;
+      },
+      inject:(t)=>{if(t)st.injects.push(String(t))},
+      toast:(t)=>postMessage({t:'toast',v:String(t)}),
+      status:(t)=>postMessage({t:'status',v:t==null?null:String(t)}),
+      schedule:(n,payload)=>{const p=ctx.private;if(!p._sched)p._sched=[];p._sched.push({at:s.turn+Math.max(1,+n||1),payload})},
+      embed:(t)=>rpc('embed',[String(t==null?'':t)]),
+      similarity:(a,b)=>rpc('similarity',[a,b]),
+      searchLore:(q,k,entries)=>rpc('searchLore',[String(q||''),k==null?4:k,entries||null]),
+      set onReply(fn){if(typeof fn==='function')replyFns.push(fn)},get onReply(){return replyFns[0]},
+      next:st.next
+    };
+    return {ctx,st};
+  }
+  async function runAll(d){
+    C=build(d.snap);const {ctx,st}=C;const errors=[];
+    for(const sc of d.scripts){
+      postMessage({t:'cur',name:sc.name});
+      try{
+        const fn=new Function('context','state','console','Math','Date','roll','pick','weighted','return (async()=>{\n'+sc.code+'\n})()');
+        const r=fn(ctx,ctx.state,ctx.console,Math,Date,ctx.roll,ctx.pick,ctx.weighted);
+        if(r&&typeof r.then==='function') await r;
+      }catch(e){errors.push({name:sc.name,msg:(e&&e.message)||String(e)})}
+    }
+    postMessage({t:'done',r:{persona:st.persona,scenario:st.scenario,examples:st.examples,injects:st.injects,logs:st.logs,errors,
+      state:jclone(ctx.state),priv:jclone(ctx.private),glob:jclone(ctx.global),next:jclone(st.next),nReply:replyFns.length}});
+  }
+  async function doReply(d){
+    const ctx=C.ctx;let out=d.text;const errors=[];
+    for(const fn of replyFns){
+      try{let r=fn(out);if(r&&typeof r.then==='function')r=await r;if(r!=null)out=String(r)}
+      catch(e){errors.push((e&&e.message)||String(e))}
+    }
+    postMessage({t:'reply-res',id:d.id,text:out,errors,state:jclone(ctx.state),priv:jclone(ctx.private),glob:jclone(ctx.global)});
+  }
+  self.onmessage=(ev)=>{
+    const d=ev.data||{};
+    if(d.t==='rpc-res'){const p=pend.get(d.id);if(p){pend.delete(d.id);d.ok?p.res(d.v):p.rej(new Error(d.e||'rpc failed'))}}
+    else if(d.t==='run') runAll(d).catch(e=>postMessage({t:'fatal',e:String(e&&e.message||e)}));
+    else if(d.t==='reply') doReply(d).catch(e=>postMessage({t:'fatal',e:String(e&&e.message||e)}));
+  };
+  postMessage({t:'hello'});
+}
+let _swUrl=null;
+function scriptWorkerFactory(){
+  if(typeof Worker==='undefined') throw Error('Worker unavailable');
+  if(!_swUrl) _swUrl=URL.createObjectURL(new Blob(['('+__szopScriptWorker.toString()+')()'],{type:'text/javascript'}));
+  return new Worker(_swUrl);
+}
+const SW_RPC_ALLOWED=['embed','similarity','searchLore'];
+/* Runs JS scripts off the UI thread. The watchdog only counts *compute* time: it is paused while the
+   worker is awaiting one of our RPC answers (embeddings can legitimately take seconds).
+   Resolves {unsupported} (caller should fall back to in-thread), {ok:false,timeout|err}, or {ok:true,r,host}. */
+async function runScriptsInWorker(jsScripts,snap,rpc,limit,make){
+  let w; try{ w=(make||scriptWorkerFactory)() }catch(e){ return {unsupported:String(e&&e.message||e)} }
+  let dead=false,timer=0,pending=0,curName='',timeoutCb=null,failCb=null,helloCb=null,doneCb=null,rid=0;
+  const replyCbs=new Map();
+  const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(timeoutCb)timeoutCb()},limit)};
+  const disarm=()=>{clearTimeout(timer);timer=0};
+  const kill=()=>{if(dead)return;dead=true;disarm();try{w.terminate()}catch(e){}};
+  w.onmessage=async(ev)=>{
+    const d=ev.data||{};
+    if(d.t==='hello'){helloCb&&helloCb(true)}
+    else if(d.t==='cur'){curName=d.name||''}
+    else if(d.t==='toast'){rpc.toast&&rpc.toast(d.v)}
+    else if(d.t==='status'){rpc.status&&rpc.status(d.v)}
+    else if(d.t==='rpc'){
+      pending++;disarm();
+      let ok=true,v,e;
+      try{ if(!SW_RPC_ALLOWED.includes(d.m)) throw Error('unknown rpc'); v=await rpc[d.m](...(d.a||[])) }
+      catch(x){ok=false;e=String(x&&x.message||x)}
+      if(dead) return;
+      pending--;
+      try{w.postMessage({t:'rpc-res',id:d.id,ok,v,e})}catch(x){w.postMessage({t:'rpc-res',id:d.id,ok:false,e:'result not cloneable'})}
+      if(pending===0) arm();
+    }
+    else if(d.t==='done'){disarm();doneCb&&doneCb(d.r)}
+    else if(d.t==='reply-res'){disarm();const cb=replyCbs.get(d.id);replyCbs.delete(d.id);cb&&cb(d)}
+    else if(d.t==='fatal'){failCb&&failCb(d.e)}
+  };
+  w.onerror=(e)=>{try{e&&e.preventDefault&&e.preventDefault()}catch(x){} failCb&&failCb((e&&e.message)||'worker error')};
+  const booted=await new Promise(res=>{helloCb=res;failCb=()=>res(false);setTimeout(()=>res(false),2000)});
+  if(!booted){kill();return {unsupported:'worker failed to start'}}
+  const res=await new Promise(resolve=>{
+    doneCb=r=>resolve({ok:true,r});
+    failCb=e=>{kill();resolve({ok:false,err:e})};
+    timeoutCb=()=>{const n=curName;kill();resolve({ok:false,timeout:true,name:n})};
+    arm();w.postMessage({t:'run',scripts:jsScripts,snap});
+  });
+  if(!res.ok) return res;
+  const host={dispose:kill};
+  if(res.r.nReply>0){
+    host.reply=(text)=>new Promise(resolve=>{
+      if(dead) return resolve(null);
+      const id=++rid;
+      replyCbs.set(id,resolve);
+      timeoutCb=()=>{replyCbs.delete(id);kill();resolve(null)};
+      failCb=()=>{replyCbs.delete(id);kill();resolve(null)};
+      arm();w.postMessage({t:'reply',id,text});
+    });
+  } else kill();
+  return {ok:true,r:res.r,host};
+}
+/* SZOP-PURE-WORKER>> */
+
+
+// Migrate legacy free-text physical state (ch.phys) into the structured spatial state once.
+;(function(){for(const ch of chats){try{if(ch&&!ch.spatial&&ch.phys&&String(ch.phys).trim()){ch.spatial=spFromLegacy(ch.phys)}}catch{}}})();
+
+function spParseEditor(t,ctx){
+  t=String(t||'').trim(); if(!t) return null;
+  const sp=/^\s*\[[^\]]+\]\s*$/m.test(t)?spFromLegacy(t):spFromText(t,ctx);
+  const has=sp.location||sp.distance||sp.tension||(sp.props&&sp.props.length)||Object.values(sp.actors).some(a=>Object.keys(a).length);
+  return has?sp:null;
+}
 /* ===== Script runtime + embeddings ===== */
 const _embCache = new Map(); // text -> Float32Array
 let _embedWarm = false;
@@ -371,6 +789,122 @@ function cosine(a,b){
   for(let i=0;i<a.length;i++){dot+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i]}
   return (na&&nb) ? dot/(Math.sqrt(na)*Math.sqrt(nb)) : 0;
 }
+
+/* <<SZOP-PURE-B */
+/* ===== Lore vector index: pre-embedded, persisted in IndexedDB, scored in one typed-array pass ===== */
+const EMB={map:new Map(),loaded:false,mats:new Map(),keyMemo:new Map()};
+function emb2hash(s){
+  let a=2166136261,b=5381;
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a^=c;a=Math.imul(a,16777619);b=Math.imul(b,33)^c}
+  return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length.toString(36);
+}
+function embSig(){
+  try{
+    if(window.SzopNative&&SzopNative.getModelInfo){
+      const i=J.parse(SzopNative.getModelInfo());
+      return (cfg.embedUrl&&!String(cfg.embedUrl).includes('9180')&&i.embedName)?'e:'+i.embedName:'m:'+(i.name||'');
+    }
+  }catch{}
+  return 'main';
+}
+function embKey(text){
+  const t=String(text||'');
+  let h=EMB.keyMemo.get(t);
+  if(!h){h=emb2hash(t);if(EMB.keyMemo.size>4000)EMB.keyMemo.clear();EMB.keyMemo.set(t,h)}
+  return 'emb:'+embSig()+':'+h;
+}
+function embUnit(v){
+  let n=0;for(let i=0;i<v.length;i++)n+=v[i]*v[i];
+  n=Math.sqrt(n)||1;const o=new Float32Array(v.length);
+  for(let i=0;i<v.length;i++)o[i]=v[i]/n;return o;
+}
+// contiguous row-major matrix per dimension, rebuilt lazily after the index changes
+function embMat(dim){
+  let m=EMB.mats.get(dim);
+  if(m) return m;
+  const keys=[];for(const [k,v] of EMB.map) if(v.length===dim) keys.push(k);
+  const mat=new Float32Array(keys.length*dim),rows=new Map();
+  keys.forEach((k,r)=>{mat.set(EMB.map.get(k),r*dim);rows.set(k,r)});
+  m={mat,rows};EMB.mats.set(dim,m);return m;
+}
+// dot products of a unit query against the given keys; unknown keys score 0
+function embScore(qv,keys){
+  const d=qv.length,m=embMat(d),out=new Float32Array(keys.length);
+  for(let i=0;i<keys.length;i++){
+    const r=m.rows.get(keys[i]);if(r===undefined)continue;
+    let s=0;const o=r*d;for(let j=0;j<d;j++)s+=m.mat[o+j]*qv[j];out[i]=s;
+  }
+  return out;
+}
+async function embLoad(){
+  if(EMB.loaded) return;
+  EMB.loaded=true;
+  try{
+    const rows=await rawRange('emb:');
+    for(const [k,v] of rows) if(v&&v.v&&v.v.length) EMB.map.set(k,v.v instanceof Float32Array?v.v:Float32Array.from(v.v));
+    EMB.mats.clear();
+  }catch(e){console.warn('embLoad',e)}
+}
+async function embVec(text,dim){
+  await embLoad();
+  const key=embKey(text);
+  let v=EMB.map.get(key);
+  if(v&&(!dim||v.length===dim)) return v;
+  const e=await embedText(String(text).slice(0,1800)); // embed server runs a small ctx
+  if(!e) return null;
+  v=embUnit(e);EMB.map.set(key,v);EMB.mats.clear();
+  try{await raw(key,{d:v.length,v,t:Date.now()})}catch{}
+  return v;
+}
+let _embBgRun=false;const _embBgQ=[];
+async function embBackground(texts,done,dim){
+  for(const t of texts) if(!_embBgQ.includes(t)) _embBgQ.push(t);
+  if(_embBgRun) return;
+  _embBgRun=true;
+  try{while(_embBgQ.length){const t=_embBgQ.shift();try{await embVec(t,dim)}catch{}}}
+  finally{_embBgRun=false;if(done)try{done()}catch{}}
+}
+/* SZOP-PURE-B>> */
+
+function loreTopic(h){
+  const k=String(h.keys||'').split(/[,;|/]+/).map(x=>x.trim()).filter(Boolean)[0];
+  if(k) return k;
+  const src=String(h.source||'');
+  if(src==='character') return 'Character lore';
+  return src.replace(/^(script|lorebook):/,'')||'Lore';
+}
+// texts that semantic search can hit: non-"always" lorebook entries + plain scripts
+function loreTextsToIndex(){
+  const set=new Set();
+  for(const book of (D.lorebooks||[])){
+    if(book.enabled===0) continue;
+    for(const e of (book.entries||[])) if(e.enabled!==0&&!e.always&&(e.content||'').trim()) set.add(e.content);
+  }
+  for(const sc of (D.scripts||[])){
+    const t=sc.content||'';
+    if(t.trim()&&!/^\s*(\/\/\s*js|\/\*\s*js\s*\*|\"use\s+(js|advanced|worker)\")/i.test(t)) set.add(t);
+  }
+  return [...set];
+}
+async function pruneEmb(valid){
+  try{
+    const ok=new Set(valid.map(embKey));
+    const rows=await rawRange('emb:'+embSig()+':');
+    for(const [k] of rows) if(!ok.has(k)){await raw(k,null);EMB.map.delete(k)}
+    EMB.mats.clear();
+  }catch{}
+}
+// Pre-embed lore when it changes so chat-time search is a pure in-memory pass.
+async function indexLore(quiet){
+  if(!cfg.embed) return;
+  const texts=loreTextsToIndex(); if(!texts.length) return;
+  await embLoad();
+  const todo=texts.filter(t=>!EMB.map.has(embKey(t)));
+  if(!todo.length){pruneEmb(texts);return}
+  if(!quiet) toast('Indexing '+todo.length+' lore entr'+(todo.length===1?'y':'ies')+'…');
+  embBackground(todo,()=>{if(!quiet)toast('Lore index ready');pruneEmb(texts)});
+}
+
 function loadScriptState(chatId){try{return J.parse(LS.getItem('sz.scriptstate.'+chatId))||{}}catch{return{}}}
 function saveScriptState(chatId,st){try{LS.setItem('sz.scriptstate.'+chatId,J.stringify(st))}catch{}}
 function loadPrivate(chatId){try{return J.parse(LS.getItem('sz.scriptpriv.'+chatId))||{}}catch{return{}}}
@@ -488,15 +1022,18 @@ async function runAdvancedScripts(scripts,c,ch){
     },
     searchLore: async (query, k=4, entries)=>{
       const pool = entries || collectLoreEntries(c,ch,scripts);
-      const qv = await embedText(query);
-      if(!qv) return pool.slice(0,k).map(e=>({...e, score:0}));
-      const scored = [];
-      for(const e of pool){
-        const ev = await embedText(e.text);
-        scored.push({...e, score: cosine(qv, ev)});
-      }
-      scored.sort((a,b)=>b.score-a.score);
-      return scored.slice(0, k);
+      const q0 = await embedText(query);
+      if(!q0) return pool.slice(0,k).map(e=>({...e, score:0}));
+      const qv = embUnit(q0);
+      await embLoad();
+      const keys = pool.map(e=>embKey(e.text));
+      const missing = [];
+      keys.forEach((kk,i)=>{ const v=EMB.map.get(kk); if(!v || v.length!==qv.length) missing.push(i) });
+      // a handful of missing vectors: embed inline; many: index in the background (keyword lore still works)
+      if(missing.length && missing.length<=8){ for(const i of missing) await embVec(pool[i].text, qv.length) }
+      else if(missing.length){ embBackground(missing.map(i=>pool[i].text), null, qv.length) }
+      const sc = embScore(qv, keys);
+      return pool.map((e,i)=>({...e, score:sc[i]})).sort((a,b)=>b.score-a.score).slice(0,k);
     },
     // capture post-processor
     set onReply(fn){ if(typeof fn==='function') onReplyFns.push(fn) },
@@ -518,20 +1055,61 @@ async function runAdvancedScripts(scripts,c,ch){
     }
   }
 
+  const jsList = [];
   for(const sc of scripts){
     let code = sc.content || '';
     const isJs = /^\s*(\/\/\s*js|\/\*\s*js\s*\*|\"use\s+(js|advanced|worker)\")/i.test(code);
     if(!isJs){ if(code.trim()) extra.push(code); continue; }
     code = code.replace(/^\s*(\/\/\s*js|\/\*\s*js\s*\*|\"use\s+(js|advanced|worker)\")[^\n]*\n?/i,'');
-    try{
-      // Support top-level await via async wrapper
-      const fn = new Function('context','state','console','Math','Date','roll','pick','weighted',
-        'return (async()=>{\n'+code+'\n})()');
-      const ret = fn(context, context.state, context.console, Math, Date, context.roll, context.pick, context.weighted);
-      if(ret && typeof ret.then==='function') await ret;
-    }catch(e){
-      extra.push('[Script error in '+(sc.name||'unnamed')+': '+e.message+']');
-      console.warn('Script error', sc.name, e);
+    jsList.push({name: sc.name||'unnamed', code});
+  }
+  let workerHost = null;
+  if(jsList.length){
+    let isolated = false;
+    // Preferred: run scripts in a Web Worker so a runaway loop can't freeze the UI (watchdog kills it).
+    if(cfg.scriptIsolation !== false){
+      const limit = +cfg.scriptTimeout || 1500;
+      const snap = {persona, scenario, examples, chat: context.chat, charName: c.name, charLore: c.lore||'',
+        state: context.state, priv: context.private, glob: context.global, turn};
+      const res = await runScriptsInWorker(jsList, snap, {
+        embed: (t)=>embedText(t),
+        similarity: (a,b)=>context.similarity(a,b),
+        searchLore: (q,k,e)=>context.searchLore(q,k,e),
+        toast: (t)=>context.toast(t),
+        status: (t)=>{ statusLine = t==null?null:String(t) }
+      }, limit);
+      if(!res.unsupported){
+        isolated = true;
+        if(res.ok){
+          const r = res.r;
+          persona = r.persona; scenario = r.scenario; examples = r.examples;
+          context.state = r.state; context.private = r.priv; context.global = r.glob;
+          Object.assign(nextOpts, r.next||{});
+          injects.push(...(r.injects||[])); logs.push(...(r.logs||[]));
+          for(const er of (r.errors||[])){ extra.push('[Script error in '+er.name+': '+er.msg+']'); console.warn('Script error', er.name, er.msg) }
+          workerHost = res.host || null;
+        } else if(res.timeout){
+          const nm = res.name || 'a script';
+          extra.push('[Script "'+nm+'" ran longer than '+limit+' ms and was stopped; its changes this turn were discarded]');
+          try{ toast('Script "'+nm+'" timed out and was stopped') }catch{}
+        } else {
+          extra.push('[Script runner error: '+(res.err||'unknown')+']');
+        }
+      } else console.warn('Script worker unavailable, running in-thread:', res.unsupported);
+    }
+    if(!isolated){
+      for(const sc of jsList){
+        try{
+          // Support top-level await via async wrapper
+          const fn = new Function('context','state','console','Math','Date','roll','pick','weighted',
+            'return (async()=>{\n'+sc.code+'\n})()');
+          const ret = fn(context, context.state, context.console, Math, Date, context.roll, context.pick, context.weighted);
+          if(ret && typeof ret.then==='function') await ret;
+        }catch(e){
+          extra.push('[Script error in '+sc.name+': '+e.message+']');
+          console.warn('Script error', sc.name, e);
+        }
+      }
     }
   }
 
@@ -558,7 +1136,8 @@ async function runAdvancedScripts(scripts,c,ch){
       if(merged.length >= (cfg.embedTop||6)) break;
     }
     if(merged.length){
-      injects.push('[Lorebook]\n'+merged.map(h=>h.text).join('\n\n'));
+      // cmpack table: denser than prose blocks, leaves more context for chat history
+      injects.push('[Lorebook — reference table; use only what is relevant]\n'+pack('lore', merged.map(h=>({topic:loreTopic(h), details:h.text})), 12, 1200));
     }
   }catch(e){ console.warn('lorebook inject', e) }
 
@@ -569,12 +1148,23 @@ async function runAdvancedScripts(scripts,c,ch){
   if(injects.length) extra.push(injects.join('\n\n'));
   if(statusLine) try{ /* surface in UI via toast-ish */ const el=$('#status'); if(el) el.textContent=statusLine; else toast(statusLine) }catch{}
 
+  // onReply callbacks live inside the worker; expose one async wrapper that round-trips the text.
+  if(workerHost && workerHost.reply){
+    onReplyFns.push(async (text)=>{
+      const rr = await workerHost.reply(text);
+      if(!rr){ try{ toast('An onReply script timed out and was skipped') }catch{} return null }
+      (rr.errors||[]).forEach(m=>console.warn('onReply', m));
+      saveScriptState(ch.id, rr.state); savePrivate(ch.id, rr.priv); saveGlobal(rr.glob);
+      return rr.text===text ? null : rr.text;
+    });
+  }
   return {
     persona, scenario, examples,
     extra: extra.filter(Boolean).join('\n\n---\n\n'),
     state: context.state,
     onReplyFns,
-    nextOpts
+    nextOpts,
+    dispose: ()=>{ if(workerHost) workerHost.dispose() }
   };
 }
 
@@ -582,6 +1172,7 @@ async function prompt(c,ch){
   let sys = CSYS;
   let onReplyFns = [];
   let nextOpts = {};
+  let dispose = null;
   if(ch.id!=='muse'){
     const s = byId('scens',ch.scid), pk = byId('packs',ch.pkid);
     const pp = pk ? D.prompts.filter(p=>pk.promptIds.includes(p.id)).map(p=>p.content) : [];
@@ -590,27 +1181,42 @@ async function prompt(c,ch){
     const ran = await runAdvancedScripts(scriptList, c, ch);
     onReplyFns = ran.onReplyFns || [];
     nextOpts = ran.nextOpts || {};
+    dispose = ran.dispose || null;
     const persona = ran.persona || c.persona;
     const scenario = ran.scenario || sc;
     const examples = ran.examples || c.examples;
-    const phys = (cfg.phys && ch.phys) ? `[Current Physical Context]\n${ch.phys}` : '';
+    // Scene state is NOT in the system prompt any more: it rides with the newest turn (see below).
     sys = mac([cfg.sys, `Character: ${c.name}`, persona&&`Persona: ${persona}`, scenario&&`Scenario: ${scenario}`,
       c.lore&&`World notes:\n${c.lore}`, examples&&`Example dialogue:\n${examples}`,
       pp.length&&`Additional guidance:\n${pp.join('\n\n')}`,
       ran.extra&&`Active scripts / beats:\n${ran.extra}`,
-      phys, cfg.me&&`About ${cfg.user}: ${cfg.me}`
+      cfg.me&&`About ${cfg.user}: ${cfg.me}`
     ].filter(Boolean).join('\n\n'), c);
   } else {
     sys = (cfg.museSys && cfg.museSys.trim()) ? cfg.museSys : CSYS;
     const rules = activeRulesBlock();
     if(rules) sys = sys + '\n\n' + rules;
   }
-  let h = ch.msgs.slice(0,-1), n=0, k=h.length;
-  while(k>0 && n+h[k-1].content.length < cfg.mem){ n+=h[k-1].content.length; k-- }
+  let h = ch.msgs.slice(0,-1);
+  // Appended to the newest turn (not a mid-chat system message: Mistral/Gemma templates reject those)
+  const noteTxt = (ch.note && h.length) ? `\n\n[Note for the next reply: ${mac(ch.note,c)}]` : '';
+  const spBlock = (ch.id!=='muse' && cfg.phys) ? spatialBlock(ch.spatial) : '';
+  const tail = (spBlock ? '\n\n'+spBlock : '') + noteTxt;
+  // Budget history in estimated tokens, capped by what the server context can actually hold.
+  if(!cfg.cloud) await calibrateTokens(sys+'\n'+h.slice(-8).map(m=>m.content).join('\n'), ch.id);
+  let budget = +cfg.mem || 2750;
+  if(!cfg.cloud) budget = Math.min(budget, (cfg.n_ctx||4096) - estTok(sys) - estTok(tail) - (nextOpts.max_tokens||cfg.m||512) - 96);
+  budget = Math.max(256, budget);
+  let n = 0, k = h.length;
+  while(k>0){
+    const t = estTok(h[k-1].content) + 6;      // +6 ≈ role/template overhead per message
+    if(k<h.length && n+t>budget) break;        // always keep the newest message
+    n += t; k--;
+  }
   h = h.slice(k).map(m=>({role:m.role, content:mac(m.content,c)}));
   if(h[0] && h[0].role==='assistant') h.unshift({role:'user', content:'*The scene begins.*'});
-  if(ch.note && h.length) h[h.length-1].content += `\n\n[Note for the next reply: ${mac(ch.note,c)}]`;
-  return { messages:[{role:'system',content:sys}, ...h], onReplyFns, nextOpts };
+  if(tail && h.length) h[h.length-1].content += tail;
+  return { messages:[{role:'system',content:sys}, ...h], onReplyFns, nextOpts, dispose };
 }
 
 const md=s=>esc(s).split(/\n+/).filter(Boolean).map(p=>'<p>'+p.replace(/\*([^*\n]+)\*/g,'<em>$1</em>').replace(/&quot;([^\n]*?)&quot;/g,'<span class="say">&quot;$1&quot;</span>')+'</p>').join('');
@@ -662,31 +1268,12 @@ function activeRulesBlock(){
   return 'Style rules the user likes:\n'+rows.map(r=>'- '+r.text.trim()).join('\n');
 }
 
-/* ── Physical state tracker (async sidecar, uses main model for now) ──
-   After each RP turn finishes, while the user is reading, we ask the model
-   for a short updated physical-state summary. Result is stored on the chat
-   and attached to the message so it appears under the bubble. This is the
-   "Mamba daemon" idea implemented with the current single-server stack;
-   later we can point it at a second small model on another port. */
-/** Multi-character physical-state schema.
- *  Each block is: [Name] then five labelled lines. 1–6 characters (incl. user).
- *  Grammar is intentionally a bit looser on names so small models can emit them;
- *  normalizePhys still enforces the five keys per block.
- */
-const PHYS_GBNF = `root ::= block (nl block){0,5}
-block ::= name-line nl clothing-line nl posture-line nl contact-line nl markers-line nl tension-line
-name-line ::= "[" name "]"
-name ::= char{1,40}
-clothing-line ::= "clothing: " text
-posture-line  ::= "posture: " text
-contact-line  ::= "contact: " text
-markers-line  ::= "markers: " text
-tension-line  ::= "tension: " digit "/10"
-text ::= char{2,100}
-char ::= [^\\n\\[\\]"]
-digit ::= [1-9] | "10"
-nl ::= "\\n"`;
-
+/* ── Pre-flight scene state (Script-primary + Micro-agent) ───────────────────────
+   Runs BEFORE the writer generates, so the reply already knows about the user's move.
+     Stage 1  rule engine (parseSpatialHeuristics)  0 ms, 0 tokens, works with no model loaded
+     Stage 2  micro-agent on Slot 2 (flat key=value deltas, ~20-60 tokens, no grammar)
+     Stage 3  merge into ch.spatial → injected beside the newest turn as a cmpack table
+   The agent also sees the character's previous reply, so the character's own moves are caught too. */
 function physBody(msgs, o={}){
   const body = {
     stream: false,
@@ -699,6 +1286,7 @@ function physBody(msgs, o={}){
     messages: msgs
   };
   if(o.grammar) body.grammar = o.grammar;
+  if(o.stop) body.stop = o.stop;
   return body;
 }
 async function llmDaemonOnly(msgs, o={}){
@@ -738,126 +1326,43 @@ async function llmPhysFallback(msgs, o={}){
   const j = await r.json();
   return (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'').trim();
 }
-/** Parse multi-character phys blocks; keep prior facts when the new pass omits a key. */
-function normalizePhys(raw, prev=''){
-  const keys = ['clothing','posture','contact','markers','tension'];
-  function parseBlocks(src){
-    const blocks = {};
-    let cur = null;
-    for(const line of String(src||'').split(/\n+/)){
-      const nm = line.match(/^\s*\[([^\]]+)\]\s*$/);
-      if(nm){ cur = nm[1].trim(); if(!blocks[cur]) blocks[cur]={}; continue; }
-      const m = line.match(/^\s*(clothing|posture|contact|markers|tension)\s*[:\-]\s*(.+)$/i);
-      if(m){
-        if(!cur) cur = 'Scene';
-        if(!blocks[cur]) blocks[cur]={};
-        let v = m[2].trim().slice(0,100);
-        if(m[1].toLowerCase()==='tension'){
-          if(!/\d+\/10/.test(v)){ const n=parseInt(v,10); v=(isFinite(n)?Math.min(10,Math.max(1,n)):5)+'/10'; }
-        }
-        blocks[cur][m[1].toLowerCase()] = v;
-      }
+
+async function resolveStateBeforeGen(ch, c, signal){
+  if(!cfg.phys || ch.id==='muse') return;
+  const a = ch.msgs.at(-1), u = ch.msgs.at(-2);
+  if(!u || u.role!=='user' || !(u.content||'').trim()) return;
+  // Regenerate / retry: start again from the state captured before this user turn (idempotent).
+  if(u.sp0!==undefined) ch.spatial = spClone(u.sp0); else u.sp0 = spClone(ch.spatial||null);
+  const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character'};
+  const sp = ch.spatial ? spClone(ch.spatial) : spNew();
+  spEnsure(sp, ctx.user); spEnsure(sp, ctx.char);
+  const prevA = ch.msgs.at(-3);
+  const prevText = prevA && prevA.role==='assistant' ? prevA.content : '';
+  // Stage 1 — instant rules
+  const pairs = parseSpatialHeuristics(u.content, ctx);
+  // Stage 2 — micro-agent (agent output is applied last, so it refines/overrides the rules)
+  const mode = cfg.physMode || 'auto';
+  if(mode!=='script'){
+    const to = new AbortController();
+    const tm = setTimeout(()=>to.abort(), +cfg.physTimeout || 6000);
+    const fwd = ()=>to.abort();
+    if(signal) signal.addEventListener('abort', fwd, {once:true});
+    try{
+      const msgs = buildDeltaMessages(sp, prevText, u.content, ctx);
+      const opts = {t:0.1, m:96, top_k:20, top_p:0.8, min_p:0.05, stop:['\n\n','CURRENT STATE'], signal:to.signal};
+      const out = mode==='main' ? await llmPhysFallback(msgs, opts) : await llmDaemonOnly(msgs, opts);
+      pairs.push(...unpackDeltas(out));
+    }catch(e){
+      if(signal && signal.aborted) throw e;                // user pressed stop
+      console.warn('delta agent skipped (rules still apply):', e&&e.message||e);
+    }finally{
+      clearTimeout(tm); if(signal) signal.removeEventListener('abort', fwd);
     }
-    return blocks;
   }
-  const prevB = parseBlocks(prev);
-  const nextB = parseBlocks(raw);
-  // Merge: new values win; missing keys inherit previous
-  const names = [...new Set([...Object.keys(nextB), ...Object.keys(prevB)])].slice(0,6);
-  if(!names.length) return prev || '';
-  const out = [];
-  for(const name of names){
-    const a = prevB[name]||{}, b = nextB[name]||{};
-    const row = {};
-    for(const k of keys){
-      row[k] = (b[k] && b[k].length>1) ? b[k] : (a[k] || (k==='tension'?'3/10': k==='contact'?'none':'unknown'));
-    }
-    out.push('['+name+']');
-    for(const k of keys) out.push(k+': '+row[k]);
-  }
-  return out.join('\n');
-}
-/** Build a long context window for the phys auditor — Mamba is meant to see the whole scene. */
-function physContextMessages(ch, c){
-  const user = cfg.user||'You';
-  const hist = (ch.msgs||[]).filter(m=>m.content && !m.error);
-  // Prefer nearly-full history; Mamba handles long context cheaply
-  let start = 0, budget = 12000;
-  let used = 0;
-  for(let i=hist.length-1;i>=0;i--){
-    used += (hist[i].content||'').length;
-    if(used>budget){ start=i+1; break; }
-  }
-  const slice = hist.slice(start);
-  const lines = slice.map(m=>{
-    const who = m.role==='user' ? user : (c&&c.name)||'Character';
-    return who+': '+(m.content||'').slice(0,2000);
-  });
-  return lines.join('\n\n');
-}
-
-async function updatePhysicalState(ch, c){
-  if(!cfg.phys || ch.id==='muse' || busy) return;
-  const mode=cfg.physMode||'auto';
-  const msgs = ch.msgs.filter(m=>m.content && !m.error);
-  if(msgs.length < 2) return;
-  const lastA = msgs.filter(m=>m.role==='assistant').at(-1);
-  if(!lastA) return;
-  const user = cfg.user||'You';
-  const charName = (c&&c.name)||'Character';
-  const prev = (ch.phys||'').trim() || ('['+user+']\\nclothing: unknown\\nposture: unknown\\ncontact: none\\nmarkers: none\\ntension: 3/10\\n['+charName+']\\nclothing: unknown\\nposture: unknown\\ncontact: none\\nmarkers: none\\ntension: 3/10');
-  const transcript = physContextMessages(ch, c);
-  const promptText = `You are a silent spatial-state AUDITOR, not a writer.
-Your only job is to SUMMARY the physical situation that has ALREADY happened in the transcript.
-
-HARD RULES:
-- Describe ONLY facts already shown or clearly implied by past dialogue/narration.
-- FORBIDDEN: future actions, plans, intentions, "about to…", "will…", "then…", or anything that pushes the story forward.
-- FORBIDDEN: inventing clothing, injuries, locations, or contact that was never described.
-- If something is unknown or unchanged, copy the previous value. Do not guess.
-- No prose, no dialogue, no markdown outside the blocks.
-
-Track every important person present (including "${user}" and "${charName}", plus named third parties). Drop people who have left for good.
-
-Output format — one block per person, exactly five keys:
-[${user}]
-clothing: ...
-posture: ...
-contact: ...
-markers: ...
-tension: N/10
-[${charName}]
-clothing: ...
-posture: ...
-contact: ...
-markers: ...
-tension: N/10
-
-Previous state (carry forward anything not contradicted):
-${prev}
-
-Transcript of what already happened:
-${transcript}
-
-Current physical state only (no future, no story beats):`;
-
-  const opts = {t:0.1, m:360, top_k:20, top_p:0.75, min_p:0.05, grammar:PHYS_GBNF};
-  try{
-    let out;
-    const payload = [{role:'user', content:promptText}];
-    if(mode==='main') out=await llmPhysFallback(payload, opts);
-    else if(mode==='daemon'){
-      try{ out=await llmDaemonOnly(payload, opts); }
-      catch(e){ console.warn('daemon-only failed',e); return; }
-    } else out=await llmDaemon(payload, opts);
-    const cleaned = normalizePhys(out, prev);
-    if(cleaned && cleaned.length > 20 && cleaned.length < 2500){
-      ch.phys = cleaned;
-      lastA.phys = cleaned;
-      save();
-      if(cur===ch.id) render();
-    }
-  }catch(e){ console.warn('phys update failed', e); }
+  // Stage 3 — merge
+  spApply(sp, pairs, ctx);
+  ch.spatial = sp;
+  if(a) a.phys = spSummary(sp);
 }
 
 /* ── Propose style rules from ratings (Tavern-style distillation lite) ── */
@@ -890,15 +1395,13 @@ ${samples}`}], {t:0.5, m:400});
 }
 
 function setBusy(b){busy=b;const g=$('#go');if(g){g.innerHTML=b?ic('stop'):ic('up');g.disabled=!b&&!$('#in').value.trim();g.setAttribute('aria-label',b?'Stop':'Send')}$('#bar').classList.toggle('on',b||!!reading)}
-function startChat(c,sc,pk){const s=byId('scens',sc),g=[s&&s.opening,c.greeting].filter(Boolean).join('\n\n'),ch={id:uid(),cid:c.id,t:Date.now(),title:'',scid:sc||'',pkid:pk||'',scene:'',note:'',phys:'',msgs:g?[{role:'assistant',content:mac(g,c)}]:[]};chats.unshift(ch);cur=ch.id;save();render()}
+function startChat(c,sc,pk){const s=byId('scens',sc),g=[s&&s.opening,c.greeting].filter(Boolean).join('\n\n'),ch={id:uid(),cid:c.id,t:Date.now(),title:'',scid:sc||'',pkid:pk||'',scene:'',note:'',phys:'',spatial:null,msgs:g?[{role:'assistant',content:mac(g,c)}]:[]};chats.unshift(ch);cur=ch.id;save();render()}
 function send(){const e=$('#in'),t=e.value.trim(),ch=CH();if(!t||busy)return;e.value='';ch.msgs.push({role:'user',content:t},{role:'assistant',content:''});ch.t=Date.now();save();run(ch)}
-async function run(ch){const a=ch.msgs.at(-1),c=C(ch.cid);a.error='';ctrl=new AbortController();setBusy(true);render();let raf=0;
- try{const pr=await prompt(c,ch);let out=await llm(pr.messages,{signal:ctrl.signal,t:pr.nextOpts&&pr.nextOpts.temp,m:pr.nextOpts&&pr.nextOpts.max_tokens,on:t=>{a.content=t;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
-  if(pr.onReplyFns)for(const fn of pr.onReplyFns){try{const r=fn(out);if(r!=null)out=String(r)}catch(e){console.warn('onReply',e)}}a.content=out;
-  // Fire physical-state update in the background while the user reads
-  if(cfg.phys && ch.id!=='muse' && out) setTimeout(()=>updatePhysicalState(ch,c), 400);
+async function run(ch){const a=ch.msgs.at(-1),c=C(ch.cid);a.error='';ctrl=new AbortController();setBusy(true);render();let raf=0,pr=null;
+ try{try{await resolveStateBeforeGen(ch,c,ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('pre-flight state failed',e)}pr=await prompt(c,ch);let out=await llm(pr.messages,{signal:ctrl.signal,t:pr.nextOpts&&pr.nextOpts.temp,m:pr.nextOpts&&pr.nextOpts.max_tokens,on:t=>{a.content=t;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
+  if(pr.onReplyFns)for(const fn of pr.onReplyFns){try{const r=await fn(out);if(r!=null)out=String(r)}catch(e){console.warn('onReply',e)}}a.content=out;
  }catch(e){if(e.name!=='AbortError')a.error=e.message||'Failed'}
- finally{ctrl=null;setBusy(false);if(!a.content&&!a.error)ch.msgs.pop();save();render()}}
+ finally{if(pr&&pr.dispose){try{pr.dispose()}catch{}}ctrl=null;setBusy(false);if(!a.content&&!a.error)ch.msgs.pop();save();render()}}
 // turn labelled text into an entity (used by drafting and the muse)
 const L='name|title|tagline|persona|description|personality|scenario|setting|premise|greeting|first message|opening narration|opening|example dialogue|examples|prompt|content|script';
 function parse(t){const x={},a=new RegExp(`^\\s*#{1,4}\\s*\\**(${L})\\b[^\\n]*$`,'i'),b=new RegExp(`^\\s*[-*]*\\s*\\**(${L})\\**\\s*[:：]\\**\\s*(.*)$`,'i');let k=null,m;
@@ -993,20 +1496,21 @@ function settings(){
       <button class="btn sm" data-a="importRulesToMuse">Import active style rules into Muse prompt</button>
       <button class="btn sm" data-a="resetMuseSys">Reset Muse prompt to default</button>
     </div>
-    ${slider('s-t','o-t','Creativity',cfg.t,0,1.5,.05)}${slider('s-k','o-k','Reply length (tokens)',cfg.m,128,2048,128)}${slider('s-c','o-c','Memory (characters of history sent)',cfg.mem,3000,16000,500)}
-    <p class="hint">About 3 characters per token of the server context. The default fits 4096.</p>
+    ${slider('s-t','o-t','Creativity',cfg.t,0,1.5,.05)}${slider('s-k','o-k','Reply length (tokens)',cfg.m,128,2048,128)}${slider('s-c','o-c','Memory (tokens of history sent)',cfg.mem,1000,8000,250)}
+    <p class="hint">Estimated tokens (calibrated against the server tokenizer). Automatically capped to what fits in the server context after the system prompt and reply length.</p>
     <label class="ck"><input type="checkbox" id="s-embed"${cfg.embed?' checked':''}> Semantic lore (local embeddings)</label>
     <p class="hint">When on, the last message is embedded and the closest character lore / plain scripts are injected automatically. Scripts can also call <code>context.embed</code> / <code>context.searchLore</code>.</p>
     ${slider('s-etop','o-etop','Lore hits to inject',cfg.embedTop||4,1,12,1)}
-    <label class="ck"><input type="checkbox" id="s-phys"${cfg.phys?' checked':''}> Physical state tracking</label>
-    <label class="f">Phys updater source
+    <label class="ck"><input type="checkbox" id="s-phys"${cfg.phys?' checked':''}> Physical state tracking (pre-flight)</label>
+    <label class="f">State updater
       <select id="s-pmode">
-        <option value="auto"${(cfg.physMode||'auto')==='auto'?' selected':''}>Auto (daemon → main fallback)</option>
-        <option value="daemon"${cfg.physMode==='daemon'?' selected':''}>Daemon only</option>
-        <option value="main"${cfg.physMode==='main'?' selected':''}>Main model only</option>
+        <option value="auto"${(cfg.physMode||'auto')==='auto'?' selected':''}>Auto (rules + Slot 2 if running)</option>
+        <option value="script"${cfg.physMode==='script'?' selected':''}>Rules only (instant, no model)</option>
+        <option value="daemon"${cfg.physMode==='daemon'?' selected':''}>Rules + Slot 2 only</option>
+        <option value="main"${cfg.physMode==='main'?' selected':''}>Rules + main model (slower)</option>
       </select>
     </label>
-    <p class="hint">After each reply a short background call updates clothing, posture, contact and tension while you read. Injected into the next prompt. Editable from the Scene sheet.</p>
+    <p class="hint">Runs <b>before</b> each reply, so the writer already knows about your move. Instant rules catch standing/sitting/stepping back/drawing items; the Slot 2 agent adds only what changed (short timeout, never blocks the reply for long). Injected beside the newest turn. Editable from the Scene sheet.</p>
     <div class="sec" style="margin-top:16px">Writer backend</div>
     <label class="ck"><input type="checkbox" id="s-cloud"${cfg.cloud?' checked':''} onchange="const on=this.checked;$('#cloud-fields').style.display=on?'block':'none';$('#local-url').style.display=on?'none':'block'"> Cloud Writer (OpenRouter / Groq / OpenAI-compatible)</label>
     <p class="hint">When off, the local GGUF on the main model slot is used. Phys daemon and embed stay local either way.</p>
@@ -1056,7 +1560,7 @@ function settings(){
     <div class="hint" id="tst"></div>
     <div class="row"><button class="btn" data-a="test">Test connection</button><button class="btn" data-a="bak">Export backup</button><button class="btn" data-a="rst">Import backup</button><span style="flex:1"></span><button class="btn p" data-a="setok">Done</button></div>`)}
 
-function scene(){const ch=CH();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Physical state (clothing, posture, contact, tension)',ch.phys||'',1)}<p class="hint">Auto-updated after each turn when tracking is on. You can override it here. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p><div class="row end"><button class="btn p" data-a="sceneok">Done</button></div>`)}
+function scene(){const ch=CH();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true),1)}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines and an <code>@actors</code> table with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p><div class="row end"><button class="btn p" data-a="sceneok">Done</button></div>`)}
 function dl(name,obj){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([J.stringify(obj,null,1)],{type:'application/json'}));a.download=name;a.click()}
 function pickFile(cb){const f=$('#fi');f.value='';f.onchange=()=>{const x=f.files[0];if(!x)return;const r=new FileReader();r.onload=()=>cb(x.name,String(r.result));r.readAsText(x)};f.click()}
 function toCard(o){const d=o.data||o;return{id:uid(),name:d.name||'Imported',tagline:d.tagline||(d.creator_notes||'').slice(0,140),persona:[d.description,d.personality].filter(Boolean).join('\n\n')||d.persona||'',scenario:d.scenario||'',greeting:d.first_mes||d.greeting||'',examples:d.mes_example||d.examples||'',lore:d.lore||(d.character_book&&d.character_book.entries?d.character_book.entries.map(e=>e.content).join('\n'):'')}}
@@ -1077,12 +1581,12 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='savee'){const{k,o}=ed,T=K[k],c={...o};T.f.forEach(([f])=>c[f]=$('#e-'+f).value);if(!(c[T.ti]||'').trim())c[T.ti]=k==='char'?'Unnamed':'Untitled';
   if(k==='pack')['promptIds','scriptIds'].forEach(q=>c[q]=[...document.querySelectorAll(`input[data-pk=${q}]:checked`)].map(x=>x.value));
   if(k==='lorebook'){c.enabled=1;c.entries=[];document.querySelectorAll('#lb-entries .card').forEach((card,i)=>{const keys=(card.querySelector('[data-lb=keys]')||{}).value||'';const content=(card.querySelector('[data-lb=content]')||{}).value||'';const always=!!(card.querySelector('[data-lb=always]')||{}).checked;const enabled=!!(card.querySelector('[data-lb=enabled]')||{}).checked;const priority=+(card.querySelector('[data-lb=priority]')||{}).value||0;c.entries.push({id:uid(),keys,content,always,enabled:enabled?1:0,priority});});}
-  const arr=D[T.k],n=arr.findIndex(x=>x.id===c.id);n<0?arr.push(c):arr[n]=c;save();close();if(!cur){tab=k==='char'?'chars':'lib';if(k!=='char')sub=T.k}render();toast('Saved '+c[T.ti])}
+  const arr=D[T.k],n=arr.findIndex(x=>x.id===c.id);n<0?arr.push(c):arr[n]=c;save();if(cfg.embed&&(k==='lorebook'||k==='script'))setTimeout(()=>indexLore(false),200);close();if(!cur){tab=k==='char'?'chars':'lib';if(k!=='char')sub=T.k}render();toast('Saved '+c[T.ti])}
  else if(a==='dele'){D[K[k].k]=D[K[k].k].filter(x=>x.id!==id);if(k==='prompt'||k==='script')D.packs.forEach(p=>p[k+'Ids']=p[k+'Ids'].filter(x=>x!==id));save();close();render()}
  else if(a==='expc'){const c=C(id);dl(c.name+'.json',{spec:'chara_card_v2',spec_version:'2.0',data:{name:c.name,description:c.persona,scenario:c.scenario,first_mes:c.greeting,mes_example:c.examples,creator_notes:c.tagline,lore:c.lore}})}
  else if(a==='impc')pickFile((n,s)=>{try{const o=J.parse(s);(Array.isArray(o)?o:[o]).forEach(x=>D.chars.push(toCard(x)));save();render();toast('Imported')}catch{toast('That file is not a character card (.json).')}})
  else if(a==='scene')scene()
- else if(a==='sceneok'){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;ch.phys=$('#c-phys')?$('#c-phys').value:'';save();close();render()}
+ else if(a==='sceneok'){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;if($('#c-phys')){const sp2=spParseEditor($('#c-phys').value,{user:cfg.user||'You',char:(C(ch.cid)||{}).name||'Character'});ch.spatial=sp2;const lu=[...ch.msgs].reverse().find(x=>x.role==='user');if(lu)lu.sp0=spClone(sp2)}save();close();render()}
  else if(a==='go'){busy?ctrl&&ctrl.abort():send()}
  else if(a==='cp'){navigator.clipboard.writeText(ch.msgs[i].content);toast('Copied')}
  else if(a==='edit'){ch.msgs[i].edit=1;render()}else if(a==='edc'){delete ch.msgs[i].edit;render()}
@@ -1144,7 +1648,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
   ed.o.entries=kept;
   editor('lorebook',ed.o);
  }
- else if(a==='rew'){if(busy)return;ch.msgs.length=i;save();render()}
+ else if(a==='rew'){if(busy)return;const m0=ch.msgs[i];if(m0&&m0.sp0!==undefined)ch.spatial=spClone(m0.sp0);ch.msgs.length=i;save();render()}
  else if(a==='regen'){if(busy)return;ch.msgs.at(-1).content='';run(ch)}
  else if(a==='adddoc')pickFile(async(n,s)=>{const d={id:uid(),name:n,len:s.length,idx:0,total:split(s).length,notes:''};await raw(d.id,s);docs.unshift(d);save();render();readDoc(d)})
  else if(a==='read')readDoc(dc())
@@ -1177,6 +1681,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
   cfg.preset=$('#s-preset')?.value||'';
   cfg.n_ctx=+$('#s-nctx')?.value||4096; cfg.n_threads=+$('#s-nth')?.value||4; cfg.flash_attn=!!$('#s-fa')?.checked;
   save();close();render();
+  if(cfg.embed) setTimeout(()=>indexLore(false),300);
   // Restart main server if engine knobs changed
   if(window.SzopNative && (prevCtx!==cfg.n_ctx || prevTh!==cfg.n_threads || prevFa!==cfg.flash_attn)){
     try{ SzopNative.setEngine(cfg.n_ctx|0, cfg.n_threads|0, !!cfg.flash_attn); toast('Restarting model server with new engine settings…'); }catch(e){ console.warn(e) }

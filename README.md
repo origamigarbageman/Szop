@@ -14,7 +14,7 @@ Runs a GGUF model on-device with `llama.cpp`. Nothing is uploaded. Models stay i
   - Slot 2 (port 9181) — physical-state daemon (optional small/Mamba model)
 - **Semantic lore** with local embeddings (optional dedicated embed model on 9182)
 - **Janitor-style scripts** (plain text *or* full JavaScript)
-- **Physical state tracking** (clothing, posture, contact, tension…)
+- **Pre-flight physical state** (rules + micro-agent deltas, injected beside the newest turn)
 - **Style rules** learned from your 👍 / 👎 ratings
 - **Cloud writer fallback** (OpenRouter etc.) when you want it
 
@@ -178,15 +178,17 @@ for (const h of hits) {
 
 ---
 
-## Physical State Tracking
+## Physical State Tracking (pre-flight)
 
-When enabled in Settings:
+State is resolved **before** each reply, so the writer already knows about your move:
 
-- After every reply a short background call updates a live summary (clothing, posture, contact points, species markers, tension…).
-- The summary is automatically injected into the next system prompt so the writer stays consistent.
-- You can view/edit it any time from the Scene sheet.
+1. **Rules (0 ms, 0 tokens)** – instant detection of posture (sit/stand/kneel/crouch/lie), distance (step back / approach), breaking contact, and drawing/stowing items. Ignores quoted dialogue, other people's actions and negations ("I don't sit"). Works with no model loaded.
+2. **Micro-agent (Slot 2)** – sees the current state, the character's previous reply and your message, and returns *only what changed* as flat `Name.field=value` lines (~20–60 tokens, no grammar). Short timeout; if Slot 2 is offline or slow the rules still apply.
+3. **Merge → inject** – the state is stored on the chat and sent as a compact table appended to the newest turn (strong recency), not buried in the system prompt.
 
-**Recommended setup:** put a small or Mamba model in **Slot 2** so the main writer isn’t interrupted.
+Regenerate and rewind restore the state captured before that user turn. Edit the state any time from the Scene sheet (`env.key=value` lines + an `@actors` table); clear the box to reset. Settings → *State updater*: Auto, Rules only, Rules + Slot 2 only, or Rules + main model (slower).
+
+**Recommended setup:** a small (≤1–3B) model in **Slot 2** so the main writer isn't interrupted.
 
 ### Local model slots
 
@@ -202,9 +204,9 @@ In Settings → **Physical-state daemon**:
 
 1. Pick a small GGUF (MambaHermes-3B Q4, mamba-370m, or any ≤1–3B chat model)
 2. Szop starts a second `llama-server` on port **9181**
-3. Physical updates go to the daemon first; if it is down they fall back to the main model
+3. State deltas go to the daemon; if it is down the instant rules still keep the scene state moving
 
-The daemon uses fewer threads and a smaller context so both models can coexist in RAM. An optional GBNF grammar (`phys.gbnf`) constrains output length.
+The daemon uses fewer threads and a smaller context so both models can coexist in RAM. No grammar is used (small models loop on strict multi-line GBNF).
 
 ---
 
@@ -288,3 +290,13 @@ Szop is free to use, modify, and redistribute.
 
 Made for people who like their raccoons local and their roleplay private.
 ```
+
+
+---
+
+## Engine notes (build 25)
+
+- **Memory is budgeted in tokens**, calibrated once per chat against llama-server's `/tokenize` and capped to what fits in `n_ctx` after the system prompt and reply length.
+- **Scripts run in a Web Worker** with a compute-time watchdog (`cfg.scriptTimeout`, default 1500 ms; time spent awaiting embeddings doesn't count). A runaway loop is killed, the reply still generates, and the script's changes for that turn are discarded. `window`/`document`/`localStorage` are not available to scripts. `context.*` is unchanged. Set `cfg.scriptIsolation=false` to fall back to in-thread execution.
+- **Lore vectors are pre-embedded** when you save a lorebook/script (with Semantic lore on), stored in IndexedDB keyed by content hash + embed model, and scored in one typed-array pass. Retrieved lore is injected as a compact `@lore` table.
+- **Child processes are watchdogged**: llama-server is started via a small `sh` wrapper that kills it when the app process disappears (swipe from Recents).

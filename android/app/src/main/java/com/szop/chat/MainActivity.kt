@@ -55,10 +55,54 @@ class MainActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private val wwwDir get() = File(filesDir, "www")
     private val logBuf = StringBuilder()
+    private var killedOnTrim = false
+
+    /**
+     * Swiping the app out of Recents kills our process without running onDestroy, and a
+     * Runtime shutdown hook does not run on SIGKILL either — so llama-server children can be
+     * orphaned (3–4 GB RAM, battery drain). Each child is therefore started through a tiny
+     * sh watchdog that polls our pid (every 250 ms) and kills the server once we are gone. destroy()
+     * (SIGTERM) stops it via the trap within one poll interval; stopProc() waits for that.
+     */
+    private val WATCHDOG_SH = listOf(
+        "PARENT=\$1; shift",
+        "\"\$@\" &",
+        "CHILD=\$!",
+        "trap 'kill \$CHILD 2>/dev/null; exit 143' TERM INT HUP",
+        "while kill -0 \$PARENT 2>/dev/null && kill -0 \$CHILD 2>/dev/null; do sleep 0.25 2>/dev/null || sleep 1; done",
+        "kill \$CHILD 2>/dev/null",
+        "wait \$CHILD 2>/dev/null",
+        "exit \$?"
+    ).joinToString("\n")
+
+    private fun launch(args: List<String>): Process {
+        val sh = File("/system/bin/sh")
+        val full = if (sh.canExecute())
+            listOf(sh.path, "-c", WATCHDOG_SH, "szop-watch", android.os.Process.myPid().toString()) + args
+        else args
+        return ProcessBuilder(full).redirectErrorStream(true).start()
+    }
+
+    /** SIGTERM the wrapper, then wait (bounded) so a restart can't race the old server for its port. */
+    private fun stopProc(p: Process?) {
+        if (p == null) return
+        try { p.destroy() } catch (_: Exception) {}
+        try { p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) {}
+    }
+
+    private fun stopAllChildren() {
+        stopServer(); stopDaemon(); stopEmbed()
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         prefs = getSharedPreferences("szop", MODE_PRIVATE)
+        // Best effort for normal JVM exits; the sh watchdog covers the SIGKILL-from-Recents case.
+        Runtime.getRuntime().addShutdownHook(Thread {
+            try { proc?.destroy() } catch (_: Exception) {}
+            try { daemonProc?.destroy() } catch (_: Exception) {}
+            try { embedProc?.destroy() } catch (_: Exception) {}
+        })
         msg = TextView(this).apply {
             setTextColor(0xFFF4F5F8.toInt()); textSize = 14f
             gravity = Gravity.CENTER; setPadding(48, 48, 48, 48)
@@ -506,12 +550,12 @@ class MainActivity : Activity() {
     }
 
     private fun stopServer() {
-        try { proc?.destroy() } catch (_: Exception) {}
+        stopProc(proc)
         proc = null
     }
 
     private fun stopDaemon() {
-        try { daemonProc?.destroy() } catch (_: Exception) {}
+        stopProc(daemonProc)
         daemonProc = null
     }
 
@@ -542,7 +586,7 @@ class MainActivity : Activity() {
                     "-c", "2048", "-t", "2", "--jinja"
                 )
                 Log.i("szop", "daemon llama-server -m $path :9181")
-                val p = ProcessBuilder(args).redirectErrorStream(true).start()
+                val p = launch(args)
                 daemonProc = p
                 thread {
                     try {
@@ -579,7 +623,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopEmbed() {
-        try { embedProc?.destroy() } catch (_: Exception) {}
+        stopProc(embedProc)
         embedProc = null
     }
 
@@ -600,11 +644,11 @@ class MainActivity : Activity() {
                 val exe = File(applicationInfo.nativeLibraryDir, "libllama_server.so")
                 if (!exe.exists()) return@thread
                 Log.i("szop", "embed llama-server -m $path :9182")
-                val p = ProcessBuilder(
+                val p = launch(listOf(
                     exe.path, "-m", path,
                     "--host", "127.0.0.1", "--port", "9182",
                     "-c", "512", "-t", "2"
-                ).redirectErrorStream(true).start()
+                ))
                 embedProc = p
                 thread {
                     try {
@@ -690,7 +734,7 @@ class MainActivity : Activity() {
                 // llama.cpp now requires an explicit value: on | off | auto
                 args.addAll(listOf("--flash-attn", if (flashAttn) "on" else "off"))
                 Log.i("szop", "llama-server -m $path -c $nCtx -t $nThreads fa=$flashAttn")
-                val p = ProcessBuilder(args).redirectErrorStream(true).start()
+                val p = launch(args)
                 proc = p
                 thread {
                     try {
@@ -738,6 +782,30 @@ class MainActivity : Activity() {
                     msg.setOnClickListener { pick() }
                 }
             }
+        }
+    }
+
+    /**
+     * TRIM_MEMORY_UI_HIDDEN fires on every ordinary "went to background" — never kill the model
+     * there. COMPLETE means we are next in the LRU kill list, so release the children now.
+     * (Deprecated / not delivered on API 34+, where the watchdog above is what matters.)
+     */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_COMPLETE) {
+            killedOnTrim = true
+            stopAllChildren()
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // We released the servers under extreme memory pressure but the process survived.
+        if (killedOnTrim) {
+            killedOnTrim = false
+            if (modelRealPath != null && proc?.isAlive != true) startServer()
+            if (daemonRealPath != null && daemonProc?.isAlive != true) startDaemon()
         }
     }
 

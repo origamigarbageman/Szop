@@ -47,7 +47,6 @@ jobs:
           mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/assets
           cp build/bin/llama-server android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
           cp www/index.html android/app/src/main/assets/index.html
-          cp assets/phys.gbnf android/app/src/main/assets/phys.gbnf
 
       - run: gradle -p android assembleDebug
 
