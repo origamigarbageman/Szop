@@ -13,8 +13,10 @@ Runs a GGUF model on-device with `llama.cpp`. Nothing is uploaded. Models stay i
   - Slot 1 (port 9180) — main writer
   - Slot 2 (port 9181) — physical-state daemon (optional small/Mamba model)
 - **Semantic lore** with local embeddings (optional dedicated embed model on 9182)
-- **Janitor-style scripts** (plain text *or* full JavaScript), with an in-app **Script help** guide and copy-ready examples (Library → Script help)
-- **Lorebook creator** — describe a world or paste notes and Szop drafts keyed entries for you to review (Library → Lorebooks → New lorebook → Draft entries; also *Make lorebook* from a Document's notes)
+- **Janitor-style scripts** (plain text *or* full JavaScript) with a **Script builder** that writes code for small models in tested patches (plan → skeleton → one patch at a time)
+- **In-app FAQ** (Library → FAQ): searchable answers for every feature, with copy-ready script examples
+- **Lorebook creator** with advanced settings — describe a world or paste notes and Szop drafts keyed entries for you to review; per-book and per-entry rules (scan depth, secondary keys, regex, chance, sticky, cooldown, delay, groups, recursion, budgets)
+- **Muse modes** — choose Character, Scenario, Lorebook, Script, Prompt or Anything up front; each mode uses its own format prompt and exports to the matching Library section
 - **Pre-flight physical state** (rules + micro-agent deltas, injected beside the newest turn)
 - **Style rules** learned from your 👍 / 👎 ratings
 - **Cloud writer fallback** (OpenRouter etc.) when you want it
@@ -42,7 +44,18 @@ The first time you change **Context size**, **Threads**, or **Flash attention**,
 
 ## Scripts — How to write them
 
-Go to **Library → Scripts**.
+Go to **Library → Scripts**. The in-app **FAQ** (Library → FAQ) covers all of this with examples.
+
+### Script builder (for small models)
+**Library → Scripts → Build with Szop**, or **Muse → Script mode → Script builder**.
+
+1. **Plan** — describe the idea; the model lists 2–5 small patches (track / inject / event / reply / style) and the saved variables.
+2. **Skeleton** — the app builds the empty script from the plan. Reorder, rename, add or remove patches before any code exists.
+3. **Patches** — *Write next patch* or *Write all*. Each patch gets a prompt made for its kind and is only 5–25 lines.
+4. **Checks** — every patch is cleaned (fences/prose stripped), syntax-checked, linted against the real `context.*` API and test-run in the script Worker. Failures get up to two automatic repair attempts; a patch that still fails is commented out so the rest of the script runs.
+5. **Test and save** — run sample messages and see what the writer would be told, then *Save as script*.
+
+Each patch is wrapped in its own `try { }`, so one broken patch never stops the others.
 
 ### Plain text scripts
 Just write beats or instructions. They work as reference material the model can see.
@@ -215,13 +228,28 @@ The daemon uses fewer threads and a smaller context so both models can coexist i
 
 **Library → Lorebooks**
 
-Each entry has:
-- **Keys** — comma-separated triggers matched against the last user message
-- **Content** — text injected when triggered
-- **Always** — inject every turn
-- **Priority** — higher first when many match
+Each entry has **Title** (label), **Keys** (comma-separated; `/regex/i` allowed), **Content**, **Always**, **Enabled** and **Priority**. Keyword hits always run; with **Semantic lore** on, embeddings also retrieve related entries.
 
-Keyword hits always run. When **Semantic lore** is on, embeddings also retrieve related entries (best with a dedicated nomic-embed model).
+### Advanced book settings
+| Setting | Meaning |
+|---|---|
+| Scan depth | Recent messages searched for keys (1 = your latest message) |
+| Max entries / Token budget | Caps for this book per turn (0 = none) |
+| Case-sensitive / Whole words | Defaults for all entries |
+| Recursive scanning | Fired entries can wake other entries (1–3 passes) |
+| Insert lore | System prompt, or beside your latest message |
+| Semantic search | Follow Settings or keywords only, plus strictness |
+
+### Advanced entry settings
+Secondary keys with a rule (any / all / none / not-all), chance %, sticky turns, cooldown turns, delay turns, scan-depth/case/whole-word/insert overrides, inclusion group (only the top priority fires) and "cannot wake other entries". Turns count your messages; regenerating a reply does not advance timers.
+
+Global limits live in Settings: **Lore hits to inject** and **Lore token budget**.
+
+---
+
+## Muse modes
+
+Muse opens with a picker: **Character, Scenario, Lorebook, Script, Prompt, Anything**. Each mode swaps in its own strict format prompt and a suitable reply length, so small models produce layouts the app can parse. Export from the *Save this reply* bar or the export icon on any Muse reply; it always opens the editor first. Lorebook replies can become a new lorebook or be added to an existing one. Script mode brainstorms in plain words, then hands off to the Script builder.
 
 ---
 
@@ -246,7 +274,7 @@ Keyword hits always run. When **Semantic lore** is on, embeddings also retrieve 
 
 ## Muse system prompt
 
-Settings → **Muse system prompt** lets you steer the brainstorm partner (tone, genres, hard limits, preferred formats).
+Settings → **Muse system prompt** sets the brainstorm partner's personality and hard limits. The format block for the chosen mode is always added.
 
 - Active style rules from 👍/👎 are still appended automatically every Muse turn.
 - **Import active style rules into Muse prompt** bakes the current active rules into the base Muse prompt so they become permanent guidance.
@@ -295,9 +323,10 @@ Made for people who like their raccoons local and their roleplay private.
 
 ---
 
-## Engine notes (build 25)
+## Engine notes (build 26)
 
 - **Memory is budgeted in tokens**, calibrated once per chat against llama-server's `/tokenize` and capped to what fits in `n_ctx` after the system prompt and reply length.
 - **Scripts run in a Web Worker** with a compute-time watchdog (`cfg.scriptTimeout`, default 1500 ms; time spent awaiting embeddings doesn't count). A runaway loop is killed, the reply still generates, and the script's changes for that turn are discarded. `window`/`document`/`localStorage` are not available to scripts. `context.*` is unchanged. Set `cfg.scriptIsolation=false` to fall back to in-thread execution.
 - **Lore vectors are pre-embedded** when you save a lorebook/script (with Semantic lore on), stored in IndexedDB keyed by content hash + embed model, and scored in one typed-array pass. Retrieved lore is injected as a compact `@lore` table.
 - **Child processes are watchdogged**: llama-server is started via a small `sh` wrapper that kills it when the app process disappears (swipe from Recents).
+- **Lore engine**: sticky/cooldown use per-chat activation history keyed by entry id and your message count, so regenerate and rewind are safe. Character lore is no longer sent twice.
