@@ -13,7 +13,8 @@ Runs a GGUF model on-device with `llama.cpp`. Nothing is uploaded. Models stay i
   - Slot 1 (port 9180) — main writer
   - Slot 2 (port 9181) — physical-state daemon (optional small/Mamba model)
 - **Semantic lore** with local embeddings (optional dedicated embed model on 9182)
-- **Janitor-style scripts** (plain text *or* full JavaScript)
+- **Janitor-style scripts** (plain text *or* full JavaScript), with an in-app **Script help** guide and copy-ready examples (Library → Script help)
+- **Lorebook creator** — describe a world or paste notes and Szop drafts keyed entries for you to review (Library → Lorebooks → New lorebook → Draft entries; also *Make lorebook* from a Document's notes)
 - **Pre-flight physical state** (rules + micro-agent deltas, injected beside the newest turn)
 - **Style rules** learned from your 👍 / 👎 ratings
 - **Cloud writer fallback** (OpenRouter etc.) when you want it
@@ -137,9 +138,9 @@ context.onReply = (text) => {
 **Example – scheduled event**
 ```js
 //js
-context.schedule(3, {
-  inject: "A distant siren starts wailing. The mood shifts."
-});
+// n counts messages (yours and the replies), so 4 is about two exchanges.
+// The payload is a string (or {text: "..."}) that gets injected when it comes due.
+context.schedule(4, "A distant siren starts wailing. The mood shifts.");
 ```
 
 #### 5. Random helpers
@@ -172,7 +173,7 @@ const score = await context.similarity("soft fur", "fluffy tail");
 // Search lorebooks + plain scripts by meaning
 const hits = await context.searchLore("what is she wearing right now?", 4);
 for (const h of hits) {
-  context.inject(h.content);
+  if (h.score > 0.3) context.inject(h.text);   // hits have .text, .source, .keys, .score
 }
 ```
 
