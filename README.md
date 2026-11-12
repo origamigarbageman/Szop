@@ -247,6 +247,20 @@ Global limits live in Settings: **Lore hits to inject** and **Lore token budget*
 
 ---
 
+## Group chats
+
+Tick extra characters under **Add characters (group chat)** when you start a story, or use **Scene → Group chat → Add** on any story.
+
+- **One shared transcript, one speaker per call.** A rule-based director picks who talks next: addressed by name first, then Chatty/Quiet setting, whether they've spoken this turn, and how long they've been silent. Each line is appended before the next speaker is chosen, so characters react to each other.
+- **Cache-friendly prompt.** System (world, cast, relationships) and transcript come first; only the speaking character's card and the instruction sit at the end, so llama.cpp reuses most of its work when the speaker changes. The prompt is a strict `[system, user]` pair, which every chat template accepts.
+- **Guards.** A leading `Name:` is stripped, text written for another speaker is cut, and stop sequences are sent to the server.
+- **Controls.** Chips above the message box make a character speak now. Scene sheet: Auto/Manual, most replies per turn, Quiet/Normal/Chatty per character, relationships text.
+- Regenerate redoes only the last line; scripts, lorebooks, scene state and notes apply to every speaker.
+
+Planned next: per-character backends (cloud + local mix), a parallel "intent" pass, private knowledge per character.
+
+---
+
 ## Muse modes
 
 Muse opens with a picker: **Character, Scenario, Lorebook, Script, Prompt, Anything**. Each mode swaps in its own strict format prompt and a suitable reply length, so small models produce layouts the app can parse. Export from the *Save this reply* bar or the export icon on any Muse reply; it always opens the editor first. Lorebook replies can become a new lorebook or be added to an existing one. Script mode brainstorms in plain words, then hands off to the Script builder.
@@ -323,7 +337,7 @@ Made for people who like their raccoons local and their roleplay private.
 
 ---
 
-## Engine notes (build 26)
+## Engine notes (build 27)
 
 - **Memory is budgeted in tokens**, calibrated once per chat against llama-server's `/tokenize` and capped to what fits in `n_ctx` after the system prompt and reply length.
 - **Scripts run in a Web Worker** with a compute-time watchdog (`cfg.scriptTimeout`, default 1500 ms; time spent awaiting embeddings doesn't count). A runaway loop is killed, the reply still generates, and the script's changes for that turn are discarded. `window`/`document`/`localStorage` are not available to scripts. `context.*` is unchanged. Set `cfg.scriptIsolation=false` to fall back to in-thread execution.
