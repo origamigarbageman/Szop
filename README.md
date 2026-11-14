@@ -48,7 +48,7 @@ The first time you change **Context size**, **Threads**, or **Flash attention**,
 ## Model loading (no copy)
 
 - First launch / Settings → **Choose / change model** opens the system file picker.
-- The app takes a persistable read grant and passes `/proc/self/fd/N` to llama-server so the multi-GB file stays where you put it.
+- The app takes a persistable read grant, resolves the file's real path (document id, `readlink`, `_data`, then a size-checked search under Download/), and passes that path to llama-server. This is why **All files access** must be granted: llama-server runs as a separate process and cannot inherit the picker's file descriptor.
 - Recent models appear as one-tap buttons in Settings (reuses the same grant).
 
 ---
@@ -382,3 +382,21 @@ Made for people who like their raccoons local and their roleplay private.
 - **Lore vectors are pre-embedded** when you save a lorebook/script (with Semantic lore on), stored in IndexedDB keyed by content hash + embed model, and scored in one typed-array pass. Retrieved lore is injected as a compact `@lore` table.
 - **Child processes are watchdogged**: llama-server is started via a small `sh` wrapper that kills it when the app process disappears (swipe from Recents).
 - **Lore engine**: sticky/cooldown use per-chat activation history keyed by entry id and your message count, so regenerate and rewind are safe. Character lore is no longer sent twice.
+
+
+---
+
+## Local API key
+
+The Android shell starts all three llama-servers with a random per-launch `--api-key`; the page's
+`fetch` shim adds it to calls to `127.0.0.1:9180-9182`. This stops other apps (or a web page hitting
+localhost) from using your model or reading prompts. If chat stops working after updating, set
+`USE_API_KEY = false` in `MainActivity.kt` and rebuild. That means the key (or the CORS preflight)
+is the cause.
+
+## Signing
+
+By default CI signs with the committed `debug.keystore` (public password), so anyone could ship an
+APK that installs over yours. To use a private key, add repo secrets `SZOP_KEYSTORE_B64`
+(`base64 -w0 my.jks`), `SZOP_KS_PASS`, `SZOP_KEY_ALIAS`, `SZOP_KEY_PASS`. **Changing the signing key
+forces a one-time uninstall, which deletes app data, so export a backup first.**

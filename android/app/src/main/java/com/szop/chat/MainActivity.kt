@@ -1,6 +1,9 @@
 package com.szop.chat
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.system.OsConstants
+import android.webkit.WebResourceResponse
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -27,6 +30,8 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -56,6 +61,17 @@ class MainActivity : Activity() {
     private val wwwDir get() = File(filesDir, "www")
     private val logBuf = StringBuilder()
     private var killedOnTrim = false
+    // One lock for every start/stop so two quick restarts can never race for the same port.
+    private val serverLock = Any()
+    private val genMain = AtomicInteger(0)
+    private val genDaemon = AtomicInteger(0)
+    private val genEmbed = AtomicInteger(0)
+    // Random per-launch bearer key for the three llama-servers. If chat stops working after this
+    // change, set USE_API_KEY = false first (see README "Local API key").
+    private val USE_API_KEY = true
+    private val localKey: String = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        .joinToString("") { "%02x".format(it) }
+    private fun keyArgs(): List<String> = if (USE_API_KEY) listOf("--api-key", localKey) else emptyList()
 
     /**
      * Swiping the app out of Recents kills our process without running onDestroy, and a
@@ -65,9 +81,10 @@ class MainActivity : Activity() {
      * (SIGTERM) stops it via the trap within one poll interval; stopProc() waits for that.
      */
     private val WATCHDOG_SH = listOf(
-        "PARENT=\$1; shift",
+        "PARENT=\$1; PIDF=\$2; shift 2",
         "\"\$@\" &",
         "CHILD=\$!",
+        "echo \$CHILD > \"\$PIDF\" 2>/dev/null",
         "trap 'kill \$CHILD 2>/dev/null; exit 143' TERM INT HUP",
         "while kill -0 \$PARENT 2>/dev/null && kill -0 \$CHILD 2>/dev/null; do sleep 0.25 2>/dev/null || sleep 1; done",
         "kill \$CHILD 2>/dev/null",
@@ -75,23 +92,48 @@ class MainActivity : Activity() {
         "exit \$?"
     ).joinToString("\n")
 
-    private fun launch(args: List<String>): Process {
+    private fun pidFile(tag: String) = File(cacheDir, "szop-$tag.pid")
+
+    private fun launch(args: List<String>, tag: String): Process {
         val sh = File("/system/bin/sh")
+        try { pidFile(tag).delete() } catch (_: Exception) {}
         val full = if (sh.canExecute())
-            listOf(sh.path, "-c", WATCHDOG_SH, "szop-watch", android.os.Process.myPid().toString()) + args
+            listOf(sh.path, "-c", WATCHDOG_SH, "szop-watch", android.os.Process.myPid().toString(),
+                pidFile(tag).absolutePath) + args
         else args
         return ProcessBuilder(full).redirectErrorStream(true).start()
     }
 
-    /** SIGTERM the wrapper, then wait (bounded) so a restart can't race the old server for its port. */
-    private fun stopProc(p: Process?) {
-        if (p == null) return
-        try { p.destroy() } catch (_: Exception) {}
-        try { p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) {}
+    private fun alive(pid: Int): Boolean = try { Os.kill(pid, 0); true } catch (_: Exception) { false }
+
+    /**
+     * Stop a server for real. Process.destroy() only reaches the sh wrapper, and if the platform
+     * sends SIGKILL the wrapper's trap never runs and llama-server is orphaned holding its port.
+     * So we signal the actual server pid (from the pidfile) first: SIGTERM, wait, then SIGKILL.
+     * Never call this on the UI thread (it can wait up to ~2 s).
+     */
+    private fun stopProc(p: Process?, tag: String) {
+        val pid = try { pidFile(tag).readText().trim().toInt() } catch (_: Exception) { -1 }
+        if (pid > 1) try { Os.kill(pid, OsConstants.SIGTERM) } catch (_: Exception) {}
+        if (p != null) try { p.destroy() } catch (_: Exception) {}
+        if (p != null) try { p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) {}
+        if (pid > 1) {
+            var i = 0
+            while (alive(pid) && i < 20) { try { Thread.sleep(50) } catch (_: Exception) {}; i++ }
+            if (alive(pid)) try { Os.kill(pid, OsConstants.SIGKILL) } catch (_: Exception) {}
+        }
+        try { pidFile(tag).delete() } catch (_: Exception) {}
+    }
+
+    /** Cheap, safe-on-any-thread variant for lifecycle callbacks: signal, don't wait. */
+    private fun killNow(tag: String) {
+        val pid = try { pidFile(tag).readText().trim().toInt() } catch (_: Exception) { -1 }
+        if (pid > 1) try { Os.kill(pid, OsConstants.SIGTERM) } catch (_: Exception) {}
     }
 
     private fun stopAllChildren() {
-        stopServer(); stopDaemon(); stopEmbed()
+        genMain.incrementAndGet(); genDaemon.incrementAndGet(); genEmbed.incrementAndGet()
+        thread { synchronized(serverLock) { stopServer(); stopDaemon(); stopEmbed() } }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -102,6 +144,7 @@ class MainActivity : Activity() {
             try { proc?.destroy() } catch (_: Exception) {}
             try { daemonProc?.destroy() } catch (_: Exception) {}
             try { embedProc?.destroy() } catch (_: Exception) {}
+            killNow("main"); killNow("daemon"); killNow("embed")
         })
         msg = TextView(this).apply {
             setTextColor(0xFFF4F5F8.toInt()); textSize = 14f
@@ -112,7 +155,7 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
-            settings.allowContentAccess = true
+            settings.allowContentAccess = false
             // file:// UI must call http://127.0.0.1:9180 API
             if (Build.VERSION.SDK_INT >= 16) {
                 @Suppress("DEPRECATION")
@@ -130,6 +173,23 @@ class MainActivity : Activity() {
                     val u = url.lowercase()
                     // Kojot owns 8080–8082; Szop uses 9180–9182 only
                     return u.contains("://127.0.0.1:808") || u.contains("://localhost:808")
+                }
+                // Defense in depth: the page runs with universal file access (needed so file:// can call
+                // the local servers and keep its localStorage). Refuse any file:// request that is not
+                // our own bundled UI, so a hostile script cannot read other files through the WebView.
+                override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    val uri = request.url
+                    if (uri != null && "file".equals(uri.scheme, true)) {
+                        val ok = try {
+                            File(uri.path ?: "").canonicalPath.startsWith(wwwDir.canonicalPath + File.separator)
+                        } catch (_: Exception) { false }
+                        if (!ok) {
+                            Log.w("szop", "blocked file request: $uri")
+                            return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden",
+                                emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
+                    return null
                 }
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url?.toString()
@@ -207,7 +267,15 @@ class MainActivity : Activity() {
                     pick()
                 }
             }
-            else -> pick()
+            else -> {
+                if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                    // The All-files screen is already open; opening the picker too would bury it.
+                    msg.visibility = View.VISIBLE
+                    web.visibility = View.GONE
+                    msg.text = "Allow \"All files access\" for Szop, then come back and tap here to choose a .gguf."
+                    msg.setOnClickListener { pick() }
+                } else pick()
+            }
         }
         // Restore physical-state daemon if previously configured
         val dPath = prefs.getString("daemon_path", null)
@@ -253,13 +321,16 @@ class MainActivity : Activity() {
     }
 
     private fun pick() {
-        msg.visibility = View.VISIBLE
-        web.visibility = View.GONE
-        val all = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
-        msg.text = if (all)
-            "Tap to choose a .gguf (Downloads or any folder on this phone).\nNothing is copied."
-        else
-            "All files access is OFF — enable it for Szop in system Settings,\nthen tap here to pick a .gguf from Downloads."
+        // Slot 2 / embed pickers must NOT hide the chat UI (they used to, and nothing brought it back).
+        if (!pickingDaemon && !pickingEmbed) {
+            msg.visibility = View.VISIBLE
+            web.visibility = View.GONE
+            val all = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
+            msg.text = if (all)
+                "Tap to choose a .gguf (Downloads or any folder on this phone).\nNothing is copied."
+            else
+                "All files access is OFF — enable it for Szop in system Settings,\nthen tap here to pick a .gguf from Downloads."
+        }
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -285,6 +356,10 @@ class MainActivity : Activity() {
             if (pickingDaemon || pickingEmbed) {
                 pickingDaemon = false
                 pickingEmbed = false
+            } else if (modelRealPath != null && proc?.isAlive == true) {
+                // Cancelled while a model is still loaded: go straight back to the chat.
+                msg.visibility = View.GONE
+                web.visibility = View.VISIBLE
             } else {
                 msg.text = "No file chosen. Tap to try again."
                 msg.setOnClickListener { pick() }
@@ -365,6 +440,13 @@ class MainActivity : Activity() {
         return u.lastPathSegment?.substringAfterLast('/') ?: "model.gguf"
     }
 
+    private fun displaySize(u: Uri): Long {
+        return try {
+            contentResolver.query(u, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L } ?: -1L
+        } catch (_: Exception) { -1L }
+    }
+
     private fun openFromUri(u: Uri) {
         modelPfd?.close()
         modelPfd = null
@@ -426,7 +508,7 @@ class MainActivity : Activity() {
                 roots.add(File(ext, "Download"))
             } catch (_: Exception) {}
 
-            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried)
+            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried, size = displaySize(u))
             if (found != null) {
                 modelRealPath = found
                 return
@@ -440,7 +522,8 @@ class MainActivity : Activity() {
     }
 
     /** Breadth-first search for a file name under roots, limited depth. */
-    private fun findFileNamed(name: String, roots: List<File>, maxDepth: Int, tried: MutableList<String>): String? {
+    private fun findFileNamed(name: String, roots: List<File>, maxDepth: Int, tried: MutableList<String>, size: Long = -1L): String? {
+        fun match(f: File) = f.isFile && f.name == name && f.canRead() && (size <= 0L || f.length() == size)
         val queue = ArrayDeque<Pair<File, Int>>()
         val seen = HashSet<String>()
         for (r in roots) {
@@ -454,7 +537,7 @@ class MainActivity : Activity() {
             val (dir, depth) = queue.removeFirst()
             checked++
             if (dir.isFile) {
-                if (dir.name == name && dir.canRead()) {
+                if (match(dir)) {
                     tried.add("find:${dir.absolutePath}")
                     return dir.absolutePath
                 }
@@ -463,7 +546,7 @@ class MainActivity : Activity() {
             if (!dir.isDirectory || depth > maxDepth) continue
             val kids = try { dir.listFiles() } catch (_: Exception) { null } ?: continue
             for (f in kids) {
-                if (f.isFile && f.name == name && f.canRead()) {
+                if (match(f)) {
                     tried.add("find:${f.absolutePath}")
                     return f.absolutePath
                 }
@@ -489,8 +572,7 @@ class MainActivity : Activity() {
             val parts = docId.split(":", limit = 2)
             if (parts.size < 2) return null
             val type = parts[0]
-            val rel = parts[1].replace('%', '%') // already decoded by getDocumentId usually
-            val relPath = Uri.decode(rel)
+            val relPath = parts[1] // getDocumentId() already returns it decoded
             when {
                 type.equals("primary", true) -> {
                     File(Environment.getExternalStorageDirectory(), relPath).absolutePath
@@ -550,12 +632,12 @@ class MainActivity : Activity() {
     }
 
     private fun stopServer() {
-        stopProc(proc)
+        stopProc(proc, "main")
         proc = null
     }
 
     private fun stopDaemon() {
-        stopProc(daemonProc)
+        stopProc(daemonProc, "daemon")
         daemonProc = null
     }
 
@@ -565,10 +647,11 @@ class MainActivity : Activity() {
      * Does not serve the WebView (no --path). Optional grammar file if present in assets.
      */
     private fun startDaemon() {
-        stopDaemon()
+        val myGen = genDaemon.incrementAndGet()
         val path = daemonRealPath
         if (path.isNullOrBlank() || !File(path).canRead()) {
             Log.i("szop", "daemon: no model path")
+            thread { synchronized(serverLock) { stopDaemon() } }
             return
         }
         thread {
@@ -583,11 +666,16 @@ class MainActivity : Activity() {
                 val args = mutableListOf(
                     exe.path, "-m", path,
                     "--host", "127.0.0.1", "--port", "9181",
-                    "-c", "2048", "-t", "2", "--jinja"
-                )
+                    "-c", "2048", "-t", "2", "--jinja", "-np", "1"
+                ) + keyArgs()
                 Log.i("szop", "daemon llama-server -m $path :9181")
-                val p = launch(args)
-                daemonProc = p
+                val p: Process
+                synchronized(serverLock) {
+                    if (genDaemon.get() != myGen) return@thread
+                    stopDaemon()
+                    p = launch(args, "daemon")
+                    daemonProc = p
+                }
                 thread {
                     try {
                         p.inputStream.bufferedReader().forEachLine { line ->
@@ -601,6 +689,7 @@ class MainActivity : Activity() {
                 }
                 // Wait briefly for health
                 repeat(60) {
+                    if (genDaemon.get() != myGen) return@thread
                     if (!p.isAlive) {
                         Log.e("szop", "daemon exited early: ${synchronized(daemonLogBuf){daemonLogBuf.toString().takeLast(400)}}")
                         return@thread
@@ -623,7 +712,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopEmbed() {
-        stopProc(embedProc)
+        stopProc(embedProc, "embed")
         embedProc = null
     }
 
@@ -633,7 +722,7 @@ class MainActivity : Activity() {
      */
     private fun startEmbed() {
         if (embedProc?.isAlive == true) return
-        stopEmbed()
+        val myGen = genEmbed.incrementAndGet()
         val path = embedRealPath
         if (path.isNullOrBlank() || !File(path).canRead()) {
             Log.i("szop", "embed: no model path")
@@ -644,12 +733,19 @@ class MainActivity : Activity() {
                 val exe = File(applicationInfo.nativeLibraryDir, "libllama_server.so")
                 if (!exe.exists()) return@thread
                 Log.i("szop", "embed llama-server -m $path :9182")
-                val p = launch(listOf(
-                    exe.path, "-m", path,
-                    "--host", "127.0.0.1", "--port", "9182",
-                    "-c", "512", "-t", "2"
-                ))
-                embedProc = p
+                val p: Process
+                synchronized(serverLock) {
+                    if (genEmbed.get() != myGen) return@thread
+                    stopEmbed()
+                    // --embeddings is required for /v1/embeddings; without it the endpoint errors and
+                    // the UI silently falls back to "no semantic lore".
+                    p = launch(listOf(
+                        exe.path, "-m", path,
+                        "--host", "127.0.0.1", "--port", "9182",
+                        "-c", "512", "-t", "2", "--embeddings", "-np", "1"
+                    ) + keyArgs(), "embed")
+                    embedProc = p
+                }
                 thread {
                     try {
                         p.inputStream.bufferedReader().forEachLine { line ->
@@ -662,6 +758,7 @@ class MainActivity : Activity() {
                     } catch (_: Exception) {}
                 }
                 repeat(90) {
+                    if (genEmbed.get() != myGen) return@thread
                     if (!p.isAlive) {
                         Log.e("szop", "embed exited: ${synchronized(embedLogBuf){embedLogBuf.toString().takeLast(300)}}")
                         return@thread
@@ -702,7 +799,7 @@ class MainActivity : Activity() {
     }
 
     private fun startServer() {
-        stopServer()
+        val myGen = genMain.incrementAndGet()
         logBuf.setLength(0)
         val path = modelRealPath
         if (path.isNullOrBlank() || !File(path).canRead()) {
@@ -723,19 +820,32 @@ class MainActivity : Activity() {
                     runOnUiThread { msg.text = "Missing libllama_server.so. Rebuild APK via Actions." }
                     return@thread
                 }
-                val nCtx = prefs.getInt("n_ctx", 4096).coerceIn(512, 131072)
+                // Cap context by device RAM: a 128k KV cache on a phone just gets the process killed.
+                val ramGb = try {
+                    val mi = ActivityManager.MemoryInfo()
+                    (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
+                    mi.totalMem / (1024L * 1024L * 1024L)
+                } catch (_: Exception) { 8L }
+                val ctxCap = if (ramGb >= 11) 65536 else 32768
+                val nCtx = prefs.getInt("n_ctx", 4096).coerceIn(512, ctxCap)
                 val nThreads = prefs.getInt("n_threads", 4).coerceIn(1, 16)
                 val flashAttn = prefs.getBoolean("flash_attn", false)
                 val args = mutableListOf(
                     exe.path, "-m", path,
                     "--host", "127.0.0.1", "--port", "9180",
-                    "-c", nCtx.toString(), "-t", nThreads.toString(), "--jinja"
+                    "-c", nCtx.toString(), "-t", nThreads.toString(), "--jinja", "-np", "1"
                 )
                 // llama.cpp now requires an explicit value: on | off | auto
                 args.addAll(listOf("--flash-attn", if (flashAttn) "on" else "off"))
+                args.addAll(keyArgs())
                 Log.i("szop", "llama-server -m $path -c $nCtx -t $nThreads fa=$flashAttn")
-                val p = launch(args)
-                proc = p
+                val p: Process
+                synchronized(serverLock) {
+                    if (genMain.get() != myGen) return@thread
+                    stopServer()
+                    p = launch(args, "main")
+                    proc = p
+                }
                 thread {
                     try {
                         p.inputStream.bufferedReader().forEachLine { line ->
@@ -748,6 +858,7 @@ class MainActivity : Activity() {
                     } catch (_: Exception) {}
                 }
                 repeat(300) {
+                    if (genMain.get() != myGen) return@thread
                     if (!p.isAlive) {
                         val tail = synchronized(logBuf) { logBuf.toString().trim().takeLast(1200) }
                         runOnUiThread {
@@ -810,9 +921,12 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        stopServer()
-        stopDaemon()
-        stopEmbed()
+        // Invalidate any in-flight starts, then signal (not wait): the watchdog finishes the job.
+        genMain.incrementAndGet(); genDaemon.incrementAndGet(); genEmbed.incrementAndGet()
+        killNow("main"); killNow("daemon"); killNow("embed")
+        try { proc?.destroy() } catch (_: Exception) {}
+        try { daemonProc?.destroy() } catch (_: Exception) {}
+        try { embedProc?.destroy() } catch (_: Exception) {}
         try { modelPfd?.close() } catch (_: Exception) {}
         modelPfd = null
         try { daemonPfd?.close() } catch (_: Exception) {}
@@ -862,7 +976,7 @@ class MainActivity : Activity() {
                 "/storage/emulated/0/Downloads/Local_Models",
                 "/sdcard/Download/Local_Models"
             ).forEach { roots.add(File(it)) }
-            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried)
+            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried, size = displaySize(u))
             if (found != null) { try { pfd.close() } catch (_: Exception) {}; return found to null }
         }
         try { pfd.close() } catch (_: Exception) {}
@@ -918,9 +1032,14 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pickModel() { runOnUiThread { pick() } }
 
+        /** Bearer key for the local servers; the page's fetch shim adds it to 127.0.0.1:918x calls. */
+        @JavascriptInterface
+        fun localKey(): String = if (USE_API_KEY) localKey else ""
+
         @JavascriptInterface
         fun useModel(uriStr: String) {
-            runOnUiThread {
+            // Path resolution can walk thousands of directories: keep it off the UI thread.
+            thread {
                 try {
                     openFromUri(Uri.parse(uriStr))
                     prefs.edit()
@@ -928,12 +1047,14 @@ class MainActivity : Activity() {
                         .putString("model_name", displayName(Uri.parse(uriStr)))
                         .putString("model_path", modelRealPath)
                         .apply()
-                    startServer()
+                    runOnUiThread { startServer() }
                 } catch (e: Exception) {
-                    msg.visibility = View.VISIBLE
-                    web.visibility = View.GONE
-                    msg.text = "Could not reopen model:\n${e.message}\nTap to pick again."
-                    msg.setOnClickListener { pick() }
+                    runOnUiThread {
+                        msg.visibility = View.VISIBLE
+                        web.visibility = View.GONE
+                        msg.text = "Could not reopen model:\n${e.message}\nTap to pick again."
+                        msg.setOnClickListener { pick() }
+                    }
                 }
             }
         }
@@ -949,7 +1070,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun useDaemon(uriStr: String) {
-            runOnUiThread {
+            thread {
                 try {
                     openDaemonFromUri(Uri.parse(uriStr))
                     prefs.edit()
@@ -969,12 +1090,13 @@ class MainActivity : Activity() {
         fun startDaemonJs() { runOnUiThread { startDaemon() } }
 
         @JavascriptInterface
-        fun stopDaemonJs() { runOnUiThread { stopDaemon() } }
+        fun stopDaemonJs() { genDaemon.incrementAndGet(); thread { synchronized(serverLock) { stopDaemon() } } }
 
         @JavascriptInterface
         fun clearDaemonJs() {
-            runOnUiThread {
-                stopDaemon()
+            genDaemon.incrementAndGet()
+            thread {
+                synchronized(serverLock) { stopDaemon() }
                 try { daemonPfd?.close() } catch (_: Exception) {}
                 daemonPfd = null
                 daemonRealPath = null
@@ -996,7 +1118,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun useEmbed(uriStr: String) {
-            runOnUiThread {
+            thread {
                 try {
                     openEmbedFromUri(Uri.parse(uriStr))
                     prefs.edit()
@@ -1016,11 +1138,20 @@ class MainActivity : Activity() {
         fun startEmbedJs() { runOnUiThread { startEmbed() } }
 
         @JavascriptInterface
-        fun stopEmbedJs() { runOnUiThread { stopEmbed() } }
+        fun stopEmbedJs() { genEmbed.incrementAndGet(); thread { synchronized(serverLock) { stopEmbed() } } }
 
-        /** True once /health on 8082 answers — frontend can poll briefly after start. */
+        /** True once /health on 9182 answers (not merely "process exists"). Called off the UI thread. */
         @JavascriptInterface
-        fun embedReady(): Boolean = embedProc?.isAlive == true
+        fun embedReady(): Boolean {
+            if (embedProc?.isAlive != true) return false
+            return try {
+                val c = URL("http://127.0.0.1:9182/health").openConnection() as HttpURLConnection
+                c.connectTimeout = 400; c.readTimeout = 400
+                val ok = c.responseCode == 200
+                c.disconnect()
+                ok
+            } catch (_: Exception) { false }
+        }
     }
 
     private var pickingDaemon = false
