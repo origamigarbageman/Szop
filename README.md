@@ -261,6 +261,33 @@ Planned next: per-character backends (cloud + local mix), a parallel "intent" pa
 
 ---
 
+## Reasoner (optional cloud planner)
+
+Settings → **Reasoner (optional)**. Off by default; with it off, unset or unreachable, Szop behaves exactly as before.
+
+- **Plan mode:** a cloud reasoner reads the story, cast cards, active lore (including lorebook hits and scripts) and scene state, and returns a short beat plan. Your normal writer, local or cloud, turns it into prose in the character's voice.
+- **Write mode:** the reasoner writes the reply itself.
+- **Beat gradient:** beats are not typed boxes. Each beat sits on one axis, *ambient ↔ character ↔ story ↔ lore*, and declares where it starts and drifts to (for example `ambient→story`, `character→lore`, or a single layer). The writer weaves each beat as one continuous passage. Emphasis sliders set the overall mix; *Beats per plan* is Few / Normal / Rich.
+- **Longer replies:** while a plan is active, reply length rises to *Reply length while active* (default 700 tokens; about 70% of that per speaker in group chats).
+- **Group chats:** one plan chooses the speakers and gives each their own beats, replacing the rules director (untick to keep the rules director). Chips plan just one character.
+- **Fail-safe:** if the call errors or takes over about 75 seconds, the reply is written without a plan. A `<think>` block is stripped from the reasoner's output.
+- **Switches:** Settings, the *Reasoner* chip above the message box, or *Off for this story* in the Scene sheet. The API key is excluded from backups.
+- **Transparency:** replies written from a plan have a *Scene plan* note you can open.
+
+---
+
+## Rolling story memory
+
+Settings → **Rolling story memory** (on by default) and **Memory summary size**. Scene → **Story memory** to view, edit, summarize now, clear, or switch off for one story.
+
+- When history outgrows its budget, the oldest turns are **folded into a summary** instead of being dropped. It happens before the reply, only when needed, in small chunks (so small models cope), until the recent window is about half full again.
+- **Your own important lines and actions are kept word for word.** The summarizer only picks ids of your sentences, `*actions*` and `"speech"`; the app copies the exact text, so nothing is paraphrased or invented (unknown ids are ignored). If it picks none, a rule-based scorer (promises, oaths, secrets, threats, deals, lasting actions) fills in. Up to 20 are kept.
+- The summary is *rolled* (rewritten, not appended) so it stays small. It goes in the system prompt, so it also benefits the prompt cache; group chats put it in the shared prefix.
+- The summarizer is the Reasoner if it is on for that story, otherwise the main writer. The Reasoner also receives the memory, so "Recent messages" still knows the whole story.
+- Safe by design: a failed summary falls back to plain trimming; rewinding into summarized turns drops the stale memory; a line in the chat marks where the summarized turns end.
+
+---
+
 ## Muse modes
 
 Muse opens with a picker: **Character, Scenario, Lorebook, Script, Prompt, Anything**. Each mode swaps in its own strict format prompt and a suitable reply length, so small models produce layouts the app can parse. Export from the *Save this reply* bar or the export icon on any Muse reply; it always opens the editor first. Lorebook replies can become a new lorebook or be added to an existing one. Script mode brainstorms in plain words, then hands off to the Script builder.
@@ -337,7 +364,7 @@ Made for people who like their raccoons local and their roleplay private.
 
 ---
 
-## Engine notes (build 27)
+## Engine notes (build 29)
 
 - **Memory is budgeted in tokens**, calibrated once per chat against llama-server's `/tokenize` and capped to what fits in `n_ctx` after the system prompt and reply length.
 - **Scripts run in a Web Worker** with a compute-time watchdog (`cfg.scriptTimeout`, default 1500 ms; time spent awaiting embeddings doesn't count). A runaway loop is killed, the reply still generates, and the script's changes for that turn are discarded. `window`/`document`/`localStorage` are not available to scripts. `context.*` is unchanged. Set `cfg.scriptIsolation=false` to fall back to in-thread execution.

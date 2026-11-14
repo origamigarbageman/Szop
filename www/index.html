@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161c">
 <title>Szop</title>
 <meta name="application-name" content="Szop">
-<meta name="szop-build" content="27">
+<meta name="szop-build" content="29">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Jura:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -103,7 +103,7 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:.2px}
 <input type="file" id="fi" accept=".txt,.md,.markdown,.json,.html,.htm,.csv,.srt,.log,text/*" hidden>
 <script>
 const $=s=>document.querySelector(s),LS=localStorage,J=JSON;
-window.__SZOP_APP__='szop';window.__SZOP_BUILD__=27;
+window.__SZOP_APP__='szop';window.__SZOP_BUILD__=29;
 console.info('[Szop] UI build', window.__SZOP_BUILD__);
 // If this page were ever served by Kojot, abort and show a hard error
 if(/:808[012]/.test(location.host+location.port) || (location.port&&['8080','8081','8082'].includes(location.port))){
@@ -177,7 +177,7 @@ Keep chatter outside the labelled block short.`}
 const MUSEHI='*Szop tucks a pencil behind one rounded ear, mask crinkling with a grin.*\n\n"What are we brewing today? Pick a kind below so I know how to write it, or choose Anything for a free chat."';
 const museMode=()=>muse.mode&&MM[muse.mode]?muse.mode:(muse.msgs.length>1?'free':null);
 // entity kinds shared by the editor, library and muse
-const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','Name'],['tagline','Tagline'],['persona','Persona',1],['scenario','Default scenario',1],['greeting','First message',1],['examples','Example dialogue',1],['lore','Lore and notes (always sent to the model)',1]]},
+const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','Name'],['tagline','Tagline'],['persona','Persona',1],['voice','Voice (speech cadence, verbal tics, boundaries — injected only for this speaker)',1],['scenario','Default scenario',1],['greeting','First message',1],['examples','Example dialogue',1],['lore','Lore and notes (always sent to the model)',1]]},
  scen:{k:'scens',ti:'title',pv:'setting',nw:'New scenario',f:[['title','Title'],['setting','Setting and premise',1],['opening','Opening narration (shown before the first message)',1]]},
  prompt:{k:'prompts',ti:'name',pv:'content',nw:'New prompt',f:[['name','Name'],['content','Instruction sent with every message',1]]},
  script:{k:'scripts',ti:'name',pv:'content',nw:'New script',f:[['name','Name'],['content','Plain beats OR JavaScript. Start with //js for code. APIs: context.state, .private, .inject, .embed, .searchLore, .toast, .pick, .onReply, …',1]]},
@@ -185,7 +185,7 @@ const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','N
  rule:{k:'rules',ti:'text',pv:'source',nw:'New style rule',f:[['text','Rule (short guidance the Muse will follow)',1],['source','Source']]},
  lorebook:{k:'lorebooks',ti:'name',pv:'description',nw:'New lorebook',f:[['name','Name'],['description','Description']]}};
 const D={chars:ld('chars',null)||[SZOP],scens:ld('scens',[]),prompts:ld('prompts',[]),scripts:ld('scripts',[]),packs:ld('packs',[]),rules:ld('rules',[]),lorebooks:ld('lorebooks',[])};
-let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:2750,scriptTimeout:1500,physTimeout:6000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',loreBudget:0,...ld('cfg',{})};
+let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:2750,scriptTimeout:1500,physTimeout:6000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,preset:'',loreBudget:0,rzMode:'off',rzLast:'plan',rzUrl:'https://openrouter.ai/api/v1',rzKey:'',rzModel:'',rzCtx:'recent',rzBeats:'normal',rzLen:700,rzAmb:4,rzChr:8,rzSto:6,rzLor:3,rzDirect:true,memOn:true,memWords:260,...ld('cfg',{})};
 // History memory is now budgeted in TOKENS (was characters). Migrate old saves once.
 {const _sv=ld('cfg',{});if(_sv.memUnit!=='tok'){cfg.mem=(_sv.mem!=null)?Math.min(8000,Math.max(1000,Math.round((+_sv.mem||9000)/3.4/250)*250)):2750;cfg.memUnit='tok'}}
 // HARD: never talk to Kojot ports 8080–8082 for local inference
@@ -391,7 +391,7 @@ function writerHeaders(){
   return h;
 }
 async function llm(msgs,o={}){
-  const base=writerBase();
+  const base=o.rz?rzBase():writerBase();
   const body={
     stream:true,
     messages:msgs,
@@ -406,16 +406,22 @@ async function llm(msgs,o={}){
     dry_allowed_length:o.dry_len??cfg.dry_len??2,
     dry_penalty_last_n:o.dry_range??cfg.dry_range??2048
   };
+  // llama.cpp: reuse KV for matching prompt prefixes (critical for multi-speaker group turns)
+  if(!cfg.cloud&&!o.rz) body.cache_prompt=true;
   if(o.stop&&o.stop.length) body.stop=o.stop.slice(0,4);
-  if(cfg.cloud){
+  if(cfg.cloud||o.rz){
+    if(o.rz){ if(!cfg.rzKey||!cfg.rzModel) throw Error('The Reasoner is on but not set up.'); body.model=cfg.rzModel;
+      if(RZ_O.test(cfg.rzModel)){ body.max_completion_tokens=body.max_tokens; delete body.max_tokens; delete body.temperature; delete body.top_p } }
+    else {
     if(!cfg.apiKey) throw Error('Cloud Writer is on but no API key is set.');
     if(cfg.cloudModel) body.model=cfg.cloudModel;
-    else throw Error('Set a cloud model id (e.g. openai/gpt-4o).');
+    else throw Error('Set a cloud model id (e.g. openai/gpt-4o).'); }
     // Cloud providers often reject unknown llama.cpp-only fields
     delete body.min_p; delete body.top_k; delete body.repeat_penalty;
     delete body.dry_multiplier; delete body.dry_base; delete body.dry_allowed_length; delete body.dry_penalty_last_n;
+    delete body.cache_prompt;
   }
-  const r=await fetch(base+'/chat/completions',{method:'POST',headers:writerHeaders(),signal:o.signal,body:J.stringify(body)});
+  const r=await fetch(base+'/chat/completions',{method:'POST',headers:o.rz?rzHeaders():writerHeaders(),signal:o.signal,body:J.stringify(body)});
   if(!r.ok){
     let detail='';
     try{const j=await r.json();detail=(j.error&&(j.error.message||j.error))||J.stringify(j).slice(0,200)}catch{}
@@ -496,12 +502,14 @@ async function calibrateTokens(sample,key){
 }
 
 /* ===== Pre-flight spatial state (script heuristics + micro-agent deltas) ===== */
-const SP_ACTOR_FIELDS=['posture','holding','contact','clothing','markers'];
-const SP_ENV_FIELDS=['location','distance','tension','props'];
+const SP_ACTOR_FIELDS=['posture','holding','contact','clothing','markers','zone','near'];
+const SP_ENV_FIELDS=['location','distance','tension','props','time','ambience'];
 const SP_ALIAS={loc:'location',place:'location',dist:'distance',pos:'posture',position:'posture',
   held:'holding',hold:'holding',item:'holding',items:'holding',wearing:'clothing',outfit:'clothing',
-  clothes:'clothing',touch:'contact',mark:'markers',injuries:'markers',prop:'props',environment_props:'props'};
-const spNew=()=>({location:'',distance:'',tension:'',props:[],actors:{}});
+  clothes:'clothing',touch:'contact',mark:'markers',injuries:'markers',prop:'props',environment_props:'props',
+  light:'ambience',lighting:'ambience',weather:'ambience',atmosphere:'ambience',noise:'ambience',sound:'ambience',
+  hour:'time',when:'time',prox:'near',proximity:'near'};
+const spNew=()=>({location:'',distance:'',tension:'',props:[],time:'',ambience:'',actors:{}});
 const spClone=v=>v==null?null:J.parse(J.stringify(v));
 function spClean(v,max=100){
   let s=String(v==null?'':v).replace(/\s+/g,' ').trim().replace(/^["'*_`]+|["'*_`]+$/g,'').replace(/[.;,]+$/,'').trim();
@@ -558,7 +566,7 @@ function spEnsure(sp,name){ if(name&&!sp.actors[name]) sp.actors[name]={}; retur
 function spPack(sp,full=false){
   if(!sp) return '';
   const env={};
-  for(const f of ['location','distance','tension']) if(sp[f]) env[f]=sp[f];
+  for(const f of ['location','distance','tension','time','ambience']) if(sp[f]) env[f]=sp[f];
   if(sp.props&&sp.props.length) env.props=sp.props.join(', ');
   const rows=Object.entries(sp.actors||{}).map(([name,a])=>{
     const r={name};
@@ -566,7 +574,7 @@ function spPack(sp,full=false){
     return r;
   });
   const parts=[];
-  if(full) parts.push('@env\n'+pack('env',{location:sp.location||'',distance:sp.distance||'',tension:sp.tension||'',props:(sp.props||[]).join(', ')},50,200));
+  if(full) parts.push('@env\n'+pack('env',{location:sp.location||'',distance:sp.distance||'',tension:sp.tension||'',time:sp.time||'',ambience:sp.ambience||'',props:(sp.props||[]).join(', ')},50,200));
   else if(Object.keys(env).length) parts.push('@env\n'+pack('env',env,50,200));
   if(rows.length&&(full||rows.some(r=>Object.keys(r).length>1))) parts.push(pack('actors',rows,8,120));
   return parts.join('\n');
@@ -574,15 +582,17 @@ function spPack(sp,full=false){
 // The block injected next to the newest turn (strong recency, one cheap table)
 function spatialBlock(sp){
   const body=spPack(sp,false); if(!body) return '';
-  return '[Scene state — authoritative. Keep positions, distances, held items and clothing consistent with it; do not teleport or conjure items.]\n'+body;
+  return '[Scene state — authoritative. Keep positions, distances, held items, clothing, time and ambience consistent with it; do not teleport or conjure items.]\n'+body;
 }
 function spSummary(sp){
   if(!sp) return '';
   const bits=[];
   if(sp.location) bits.push(sp.location);
+  if(sp.time) bits.push(sp.time);
+  if(sp.ambience) bits.push(sp.ambience);
   if(sp.distance) bits.push(sp.distance);
   for(const [n,a] of Object.entries(sp.actors||{})){
-    const d=[a.posture,a.holding&&a.holding!=='none'?'holding '+a.holding:''].filter(Boolean).join(', ');
+    const d=[a.zone,a.posture,a.holding&&a.holding!=='none'?'holding '+a.holding:''].filter(Boolean).join(', ');
     if(d) bits.push(n+': '+d);
   }
   return bits.join(' · ');
@@ -634,9 +644,10 @@ function spLastMatch(low,rx){
   let m,last=null; while((m=g.exec(low))){last=m;if(m[0]==='')g.lastIndex++} return last;
 }
 const SP_NEG=/\b(?:don'?t|do not|didn'?t|won'?t|will not|can'?t|cannot|never|not|refuse to|without)\s+(?:\w+\s+){0,2}$/;
+// ctx: {user, char, subject?}. subject = who the text is about (defaults to user for 1st-person user turns).
 function parseSpatialHeuristics(text,ctx){
   const out=[]; if(!text) return out;
-  const U=ctx.user, chLow=(ctx.char||'').toLowerCase();
+  const U=ctx.user, subj=ctx.subject||U, chLow=(ctx.char||'').toLowerCase();
   const t=String(text).replace(/"[^"]*"|“[^”]*”/g,' ');
   const POSTURE=[
     [/\b(?:kneel(?:s|ed|ing)?|knelt)\b/,'kneeling'],
@@ -652,23 +663,24 @@ function parseSpatialHeuristics(text,ctx){
   const BREAK=/\b(?:pull(?:s|ed)?\s+away|let(?:s)?\s+go|shove(?:s|d)?\s+(?:off|away)|shake(?:s|d)?\s+(?:free|off)|break(?:s)?\s+(?:free|away)|wrench(?:es|ed)?\s+free)\b/;
   const DRAW=/\b(?:draw(?:s|ing)?|drew|pull(?:s|ed)?\s+out|take(?:s)?\s+out|took\s+out|grab(?:s|bed)?|pick(?:s|ed)?\s+up|unsheathe(?:s|d)?|equip(?:s|ped)?|wield(?:s|ed)?|brandish(?:es|ed)?|produce(?:s|d)?|retrieve(?:s|d)?)\s+(?:(?:a|an|the|my|his|her|their|some|one)\s+)?([a-z][a-z0-9'_-]*(?:\s+[a-z][a-z0-9'_-]*){0,3})/;
   const STOW=/\b(?:drop(?:s|ped)?\s+(?:the|my|it|his|her|everything)\b|put(?:s)?\s+(?:it|them|the\s+\w+|my\s+\w+)\s+(?:away|down)|set(?:s)?\s+(?:it\s+)?down|holster(?:s|ed)?|sheathe(?:s|d)?|stow(?:s|ed)?|pocket(?:s|ed)?)\b/;
+  const LEAVE=/\b(?:leave(?:s|s)?|left|walk(?:s|ed)?\s+(?:out|away|off)|step(?:s|ped)?\s+(?:out|outside)|exit(?:s|ed)?|slip(?:s|ped)?\s+(?:out|away)|disappear(?:s|ed)?)\b/;
   for(let clause of t.split(/[.!?*\n;]+/)){
     clause=clause.trim(); if(clause.length<3) continue;
     const low=clause.toLowerCase();
-    if(/^(he|she|they|it)\b/.test(low)||(chLow&&low.startsWith(chLow+' '))) continue;
+    // For user (1st-person) path, skip pure 3rd-person / other-char clauses.
+    // For NPC subject we accept 3rd-person and name-led clauses.
+    if(subj===U && (/^(he|she|they|it)\b/.test(low)||(chLow&&low.startsWith(chLow+' ')))) continue;
     const ok=(m)=>m&&!SP_NEG.test(low.slice(0,m.index));
-    // posture: the latest non-negated cue in the clause wins
     let best=null;
     for(const [rx,val] of POSTURE){const m=spLastMatch(low,rx);if(ok(m)&&(!best||m.index>best.i))best={i:m.index,v:val}}
-    if(best) out.push([U+'.posture',best.v]);
-    // distance
+    if(best) out.push([subj+'.posture',best.v]);
     let d=null;
     for(const [rx,val] of [[AWAY,'out of reach (backed away)'],[NEAR,'close (arm\'s length)'],[TOUCH,'touching distance']]){
       const m=spLastMatch(low,rx); if(ok(m)&&(!d||m.index>d.i)) d={i:m.index,v:val};
     }
     if(d) out.push(['env.distance',d.v]);
-    if(ok(spLastMatch(low,BREAK))) out.push([U+'.contact','none']);
-    // held item: draw vs stow, later cue wins
+    if(ok(spLastMatch(low,BREAK))) out.push([subj+'.contact','none']);
+    if(ok(spLastMatch(low,LEAVE)) && subj!==U) out.push([subj+'.present','no']);
     const dm=DRAW.exec(low), sm=spLastMatch(low,STOW);
     let item=null;
     if(dm&&ok(dm)){
@@ -677,7 +689,7 @@ function parseSpatialHeuristics(text,ctx){
       if(phrase&&phrase.length<=30&&!SP_NOT_ITEMS.has(w[0])&&!SP_NOT_ITEMS.has(w[w.length-1])) item={i:dm.index,v:phrase};
     }
     if(sm&&ok(sm)&&(!item||sm.index>item.i)) item={i:sm.index,v:'none'};
-    if(item) out.push([U+'.holding',item.v]);
+    if(item) out.push([subj+'.holding',item.v]);
   }
   return out;
 }
@@ -686,9 +698,9 @@ function parseSpatialHeuristics(text,ctx){
 function buildDeltaMessages(sp,prevText,userText,ctx){
   const sys='You are a scene-physics tracker. Compare the CURRENT STATE with what just happened and list ONLY the physical facts that CHANGED.\n'+
     'One change per line: Name.field=value or env.field=value\n'+
-    'Person fields: posture, holding, contact, clothing, markers. Scene fields: location, distance, tension (1-10), props. Use Name.present=no when someone leaves.\n'+
+    'Person fields: posture, holding, contact, clothing, markers, zone, near. Scene fields: location, distance, tension (1-10), props, time, ambience (light/weather/crowd/sound). Use Name.present=no when someone leaves.\n'+
     'Facts only. No plans, no story, no commentary. If nothing changed output: none\n'+
-    'Example output:\nenv.distance=5 meters, behind cover\nYou.posture=crouching behind dumpster\nYou.holding=silenced pistol';
+    'Example output:\nenv.distance=5 meters, behind cover\nenv.ambience=rainy night, distant traffic\nYou.posture=crouching behind dumpster\nYou.holding=silenced pistol\nMira.zone=booth';
   const state=spPack(sp,false)||'(empty — infer from the text)';
   const prev=String(prevText||'').trim().slice(-1200);
   const user='CURRENT STATE\n'+state+'\n\n'+
@@ -1071,15 +1083,47 @@ function lbSecOk(e,text,cs,ww){
 /* Chooses which entries fire this turn.
    pool: entries from collectLoreEntries · hist: [{role,message}] oldest→newest · lt: how many user messages so far
    rt: per-chat runtime memory {entryId:[user-turn numbers it fired on]} (used for sticky / cooldown)
-   sem: semantic hits (entries with .score) computed by the caller · o: {max, budget}
+   sem: semantic hits (entries with .score) computed by the caller · o: {max, budget, spatial}
    Only activations at turns BEFORE lt count, so regenerating a reply (same lt) or rewinding behaves. */
+function loreSpatialContext(ch){
+  if(!ch) return '';
+  const bits=[];
+  const sp=ch.spatial;
+  if(sp){
+    if(sp.location) bits.push(sp.location);
+    if(sp.time) bits.push(sp.time);
+    if(sp.ambience) bits.push(sp.ambience);
+    if(sp.props&&sp.props.length) bits.push(sp.props.join(' '));
+    for(const [name,a] of Object.entries(sp.actors||{})){
+      bits.push(name);
+      if(a.holding&&a.holding!=='none') bits.push(a.holding);
+      if(a.zone) bits.push(a.zone);
+      if(a.markers) bits.push(a.markers);
+    }
+  }
+  try{ for(const c of castChars(ch)) bits.push(c.name) }catch{}
+  return bits.filter(Boolean).join(' ');
+}
 function loreSelect(pool,hist,lt,rt,sem,o={}){
   const msgs=hist.map(m=>String(m.message||''));
-  const tail=d=>msgs.slice(-Math.max(1,d|0)).join('\n');
+  const spatial=String(o.spatial||'');
+  const tail=d=>{
+    const base=msgs.slice(-Math.max(1,d|0)).join('\n');
+    return spatial?base+'\n'+spatial:base;
+  };
   const lastAct=e=>{const a=((rt&&rt[e.id])||[]).filter(t=>t<lt);return a.length?Math.max(...a):-1};
   const chosen=new Map(),fresh=new Set();
+  const presentNames=new Set(spatial.toLowerCase().split(/\s+/).filter(Boolean));
+  const charScoped=(e)=>{
+    const raw=e.chars||(e.adv&&e.adv.chars)||'';
+    if(!raw) return true;
+    const need=String(raw).split(/[,;/|]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+    if(!need.length) return true;
+    return need.some(n=>presentNames.has(n)||[...presentNames].some(p=>p.includes(n)||n.includes(p)));
+  };
   const gate=(e,isNew)=>{
     if(lt<(e.delay||0))return false;
+    if(!charScoped(e))return false;
     if(isNew){
       const last=lastAct(e);
       if(last>=0){const gap=lt-last,st=e.sticky||0;if(gap>st&&gap<=st+(e.cooldown||0))return false}
@@ -1339,7 +1383,10 @@ async function runAdvancedScripts(scripts,c,ch){
   try{
     const lt = history.filter(m=>m.role==='user').length;
     const pool = collectLoreEntries(c, ch, scripts).filter(e=>e.id!=='char-lore'); // character lore is already sent as World notes
-    const q = context.chat.last_message || scenario || c.name;
+    const spatialCtx = loreSpatialContext(ch);
+    // Weighted multi-message query: location + cast + last 2–3 messages (keeps world lore awake in pure dialogue)
+    const recentBits = history.slice(-3).map(m=>m.message).filter(Boolean).join(' ');
+    const q = [spatialCtx, recentBits, context.chat.last_message, scenario, c.name].filter(Boolean).join(' ').slice(0,1200) || scenario || c.name;
     let sem = [];
     if(cfg.embed){
       try{
@@ -1348,7 +1395,7 @@ async function runAdvancedScripts(scripts,c,ch){
       }catch(e){ console.warn('semantic lore', e) }
     }
     if(!ch.loreRt) ch.loreRt = {};
-    const picked = loreSelect(pool, history, lt, ch.loreRt, sem, {max:cfg.embedTop||6, budget:+cfg.loreBudget||0});
+    const picked = loreSelect(pool, history, lt, ch.loreRt, sem, {max:cfg.embedTop||6, budget:+cfg.loreBudget||0, spatial:spatialCtx});
     const rows = l => pack('lore', l.map(h=>({topic:loreTopic(h), details:h.text})), 12, 1200);
     const where = e => e.pos || e.adv.where;
     const sysL = picked.filter(e=>where(e)!=='recent'), recL = picked.filter(e=>where(e)==='recent');
@@ -1390,6 +1437,7 @@ async function prompt(c,ch){
   let nextOpts = {};
   let dispose = null;
   let loreTail = '';
+  let planTxt = '';
   if(ch.id!=='muse'){
     const s = byId('scens',ch.scid), pk = byId('packs',ch.pkid);
     const pp = pk ? D.prompts.filter(p=>pk.promptIds.includes(p.id)).map(p=>p.content) : [];
@@ -1404,12 +1452,23 @@ async function prompt(c,ch){
     const scenario = ran.scenario || sc;
     const examples = ran.examples || c.examples;
     // Scene state is NOT in the system prompt any more: it rides with the newest turn (see below).
-    sys = mac([cfg.sys, `Character: ${c.name}`, persona&&`Persona: ${persona}`, scenario&&`Scenario: ${scenario}`,
+    sys = mac([cfg.sys, `Character: ${c.name}`, persona&&`Persona: ${persona}`,
+      c.voice&&`Voice: ${c.voice}`,
+      scenario&&`Scenario: ${scenario}`,
       c.lore&&`World notes:\n${c.lore}`, examples&&`Example dialogue:\n${examples}`,
       pp.length&&`Additional guidance:\n${pp.join('\n\n')}`,
       ran.extra&&`Active scripts / beats:\n${ran.extra}`,
       cfg.me&&`About ${cfg.user}: ${cfg.me}`
     ].filter(Boolean).join('\n\n'), c);
+    const _rm = rzMode(ch);
+    if(_rm==='plan'){
+      if(live) live.innerHTML = '<span class="think">Planning the scene…</span>';
+      const pl = await rzPlanTurn(ch, {cast:[c], who:[c], scenario, extra:[ran.extra, ran.loreRecent].filter(Boolean).join('\n\n'), signal: ctrl&&ctrl.signal});
+      if(pl){ planTxt = rzBlock(pl, c, true); nextOpts.max_tokens = Math.max(nextOpts.max_tokens||cfg.m||512, cfg.rzLen||700) }
+    } else if(_rm==='write'){ nextOpts.max_tokens = Math.max(nextOpts.max_tokens||cfg.m||512, cfg.rzLen||700) }
+    else if(_rm==='off'){
+      try{ const cue=await localDirectorCue(ch,c,ctrl&&ctrl.signal); if(cue) planTxt=cue }catch(e){ if(e&&e.name==='AbortError')throw e }
+    }
   } else {
     sys = (cfg.museSys && cfg.museSys.trim()) ? cfg.museSys : CSYS;
     const mm = museMode(), MD = mm && MM[mm];
@@ -1421,12 +1480,15 @@ async function prompt(c,ch){
   // Appended to the newest turn (not a mid-chat system message: Mistral/Gemma templates reject those)
   const noteTxt = (ch.note && h.length) ? `\n\n[Note for the next reply: ${mac(ch.note,c)}]` : '';
   const spBlock = (ch.id!=='muse' && cfg.phys) ? spatialBlock(ch.spatial) : '';
-  const tail = (spBlock ? '\n\n'+spBlock : '') + (loreTail ? '\n\n'+loreTail : '') + noteTxt;
+  const tail = (spBlock ? '\n\n'+spBlock : '') + (loreTail ? '\n\n'+loreTail : '') + noteTxt + (planTxt ? '\n\n'+planTxt : '');
   // Budget history in estimated tokens, capped by what the server context can actually hold.
-  if(!cfg.cloud) await calibrateTokens(sys+'\n'+h.slice(-8).map(m=>m.content).join('\n'), ch.id);
+  if(!isCloudRun(ch)) await calibrateTokens(sys+'\n'+h.slice(-8).map(m=>m.content).join('\n'), ch.id);
   let budget = +cfg.mem || 2750;
-  if(!cfg.cloud) budget = Math.min(budget, (cfg.n_ctx||4096) - estTok(sys) - estTok(tail) - (nextOpts.max_tokens||cfg.m||512) - 96);
+  if(!isCloudRun(ch)) budget = Math.min(budget, (cfg.n_ctx||4096) - estTok(sys) - estTok(tail) - (nextOpts.max_tokens||cfg.m||512) - 96);
   budget = Math.max(256, budget);
+  // Rolling story memory: fold older turns into ch.mem when they no longer fit, and start the window after them
+  const memTxt = await memEnsure(ch, budget);
+  if(memTxt){ sys += '\n\n' + memTxt; budget = Math.max(256, budget - estTok(memTxt)); h = h.slice(ch.mem.upto) }
   let n = 0, k = h.length;
   while(k>0){
     const t = estTok(h[k-1].content) + 6;      // +6 ≈ role/template overhead per message
@@ -1436,7 +1498,7 @@ async function prompt(c,ch){
   h = h.slice(k).map(m=>({role:m.role, content:mac(m.content,c)}));
   if(h[0] && h[0].role==='assistant') h.unshift({role:'user', content:'*The scene begins.*'});
   if(tail && h.length) h[h.length-1].content += tail;
-  return { messages:[{role:'system',content:sys}, ...h], onReplyFns, nextOpts, dispose };
+  return { messages:[{role:'system',content:sys}, ...h], onReplyFns, nextOpts, dispose, plan:planTxt, rz:rzMode(ch)==='write' };
 }
 
 const md=s=>esc(s).split(/\n+/).filter(Boolean).map(p=>'<p>'+p.replace(/\*([^*\n]+)\*/g,'<em>$1</em>').replace(/&quot;([^\n]*?)&quot;/g,'<span class="say">&quot;$1&quot;</span>')+'</p>').join('');
@@ -1447,11 +1509,11 @@ function render(){const v=$('#v'),ch=cur&&CH(),keep=$('#in')?$('#in').value:'',m
  if(ch){const c=C(ch.cid)||{name:'?',id:'x'};$('#ttl').textContent=mu?'Muse':ch.title||(isGroup(ch)?castChars(ch).map(x=>x.name).join(' & '):c.name);$('#hb').innerHTML=mu?`<button class="ib" data-a="musenew" aria-label="New brainstorm">${ic('rew')}</button>`:`<button class="ib" data-a="scene" aria-label="Scene and notes">${ic('scene')}</button>`;
   v.innerHTML='<div class="msgs">'+(mu?museTop():'')+ch.msgs.map((m,i)=>{const last=i===ch.msgs.length-1,e=m.edit,ed=e?`<textarea id="ed">${esc(m.content)}</textarea>${EB(i)}`:'';
    if(m.role==='user')return`<div class="m u">${e?ed:md(m.content)}${e?'':`<div class="acts"><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button><button class="ib" data-a="rew" data-i="${i}" aria-label="Rewind to before this message">${ic('rew')}</button></div>`}</div>`;
-   const wait=busy&&last&&!m.content,sp=(m.cid&&C(m.cid))||c;
+   const wait=busy&&last&&!m.content,sp=(m.narrator||m.cid==null)?{name:'Scene',id:null}:((m.cid&&C(m.cid))||c);
    const rateBtns=!mu&&!e&&m.content?`<button class="rate ${m.rating===1?'on-up':''}" data-a="rate" data-i="${i}" data-v="1" aria-label="Thumbs up">👍</button><button class="rate ${m.rating===-1?'on-dn':''}" data-a="rate" data-i="${i}" data-v="-1" aria-label="Thumbs down">👎</button>`:'';
-   const physNote=!mu&&m.phys?`<div class="phys"><b>Physical</b> ${esc(m.phys)}</div>`:'';
-   return`<div class="m a"><div class="who">${av(sp,'s',last?busy?'live think':'live':'')}${esc(sp.name)}</div><div class="body"${last?' id="live"':''}>${wait?`<span class="think">${esc(sp.name)} is thinking…</span>`:e?ed:md(m.content)}</div>${physNote}${m.error?`<div class="err">Couldn't reach the model: ${esc(m.error)}. Check the server address in Settings.</div>`:''}${!e&&!(busy&&last)?`<div class="acts"><button class="ib" data-a="cp" data-i="${i}" aria-label="Copy">${ic('copy')}</button><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button>${last&&i>0?`<button class="ib" data-a="regen" aria-label="Regenerate">${ic('redo')}</button>`:''}${mu&&m.content?`<button class="ib" data-a="museexp" data-i="${i}" aria-label="Export">${ic('exp')}</button>`:''}${rateBtns}</div>`:''}${mu&&last&&i>0&&!busy&&m.content?museSaveBar(i):''}</div>`}).join('')+(mu?museBottom():'')+'</div>';
-  live=$('#live');$('#ft').innerHTML=`<div class="dock">${!mu&&isGroup(ch)?gBar(ch):''}<div class="comp"><textarea id="in" rows="1" placeholder="${mu?esc(musePh()):'Write as '+esc(cfg.user)+'…'}" enterkeyhint="send"></textarea><button class="send" id="go" data-a="go" aria-label="Send"></button></div></div>`;
+   const physNote=(!mu&&m.phys?`<div class="phys"><b>Physical</b> ${esc(m.phys)}</div>`:'')+(!mu&&m.plan?`<details class="phys"><summary><b>Scene plan</b></summary><div style="white-space:pre-wrap;margin-top:6px">${esc(m.plan)}</div></details>`:'');
+   return`<div class="m a"><div class="who">${av(sp,'s',last?busy?'live think':'live':'')}${esc(sp.name)}</div><div class="body"${last?' id="live"':''}>${wait?`<span class="think">${esc(sp.name)} is thinking…</span>`:e?ed:md(m.content)}</div>${physNote}${m.error?`<div class="err">Couldn't reach the model: ${esc(m.error)}. Check the server address in Settings.</div>`:''}${!e&&!(busy&&last)?`<div class="acts"><button class="ib" data-a="cp" data-i="${i}" aria-label="Copy">${ic('copy')}</button><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button>${last&&i>0?`<button class="ib" data-a="regen" aria-label="Regenerate">${ic('redo')}</button>`:''}${mu&&m.content?`<button class="ib" data-a="museexp" data-i="${i}" aria-label="Export">${ic('exp')}</button>`:''}${rateBtns}</div>`:''}${mu&&last&&i>0&&!busy&&m.content?museSaveBar(i):''}</div>`}).join('')+(mu?museBottom():'')+(rzNow&&!mu?`<div class="m a"><div class="body"><span class="think">${esc(rzNow)}</span></div></div>`:'')+'</div>';
+  memMark(ch,v);live=$('#live');$('#ft').innerHTML=`<div class="dock">${!mu?dockBar(ch):''}<div class="comp"><textarea id="in" rows="1" placeholder="${mu?esc(musePh()):'Write as '+esc(cfg.user)+'…'}" enterkeyhint="send"></textarea><button class="send" id="go" data-a="go" aria-label="Send"></button></div></div>`;
   const x=$('#in');x.value=keep;x.oninput=()=>{x.style.height='auto';x.style.height=Math.min(x.scrollHeight,150)+'px';$('#go').disabled=!busy&&!x.value.trim()};x.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&matchMedia('(hover:hover)').matches){ev.preventDefault();send()}};x.oninput();setBusy(busy);v.scrollTop=v.scrollHeight;return}
  $('#hb').innerHTML=`<button class="ib" data-a="settings" aria-label="Settings">${ic('gear')}</button>`;$('#ttl').textContent={chats:'Stories',chars:'Characters',lib:'Library'}[tab];
  $('#ft').innerHTML=`<nav class="nav">${[['chats','chat','Stories'],['chars','users','Characters'],['lib','lib','Library']].map(([k,i,l])=>`<button data-a="tab" data-k="${k}" class="${tab===k?'on':''}">${ic(i)}${l}</button>`).join('')}<button data-a="muse">${ic('muse')}Muse</button></nav>`;
@@ -1503,6 +1565,7 @@ function physBody(msgs, o={}){
     top_p: o.top_p ?? 0.8,
     min_p: o.min_p ?? 0.05,
     repeat_penalty: o.rep_pen ?? 1.05,
+    cache_prompt: true,
     messages: msgs
   };
   if(o.grammar) body.grammar = o.grammar;
@@ -1585,6 +1648,43 @@ async function resolveStateBeforeGen(ch, c, signal){
   if(a) a.phys = spSummary(sp);
 }
 
+// Post-reply spatial update for assistant / NPC turns (and optional Narrator).
+// Cheap by default: rules only. Micro-agent runs only when physMode is 'auto'/'main' and timeout is generous.
+async function resolveStateAfterReply(ch, speakerName, text, signal){
+  if(!cfg.phys || ch.id==='muse' || !(text||'').trim()) return;
+  const ctx = {user: cfg.user||'You', char: speakerName||'Character', subject: speakerName||cfg.user||'You'};
+  const sp = ch.spatial ? spClone(ch.spatial) : spNew();
+  spEnsure(sp, ctx.user);
+  if(speakerName) spEnsure(sp, speakerName);
+  // Stage 1 — instant rules attributed to the speaker
+  const pairs = parseSpatialHeuristics(text, ctx);
+  // Stage 2 — optional micro-agent (skipped on very short replies or when mode=script)
+  const mode = cfg.physMode || 'auto';
+  if(mode!=='script' && String(text).length>40){
+    const to = new AbortController();
+    const tm = setTimeout(()=>to.abort(), Math.min(4000, +cfg.physTimeout || 6000));
+    const fwd = ()=>to.abort();
+    if(signal) signal.addEventListener('abort', fwd, {once:true});
+    try{
+      const prevA = ch.msgs.filter(m=>m.role==='assistant'&&m.content).at(-2);
+      const prevText = prevA ? prevA.content : '';
+      const msgs = buildDeltaMessages(sp, prevText, text, ctx);
+      const opts = {t:0.1, m:80, top_k:20, top_p:0.8, min_p:0.05, stop:['\n\n','CURRENT STATE'], signal:to.signal};
+      const out = mode==='main' ? await llmPhysFallback(msgs, opts) : await llmDaemonOnly(msgs, opts);
+      pairs.push(...unpackDeltas(out));
+    }catch(e){
+      if(signal && signal.aborted) throw e;
+      // silent — rules still applied
+    }finally{
+      clearTimeout(tm); if(signal) signal.removeEventListener('abort', fwd);
+    }
+  }
+  spApply(sp, pairs, ctx);
+  ch.spatial = sp;
+  const last = ch.msgs.at(-1);
+  if(last && last.role==='assistant') last.phys = spSummary(sp);
+}
+
 /* ── Propose style rules from ratings (Tavern-style distillation lite) ── */
 async function proposeRulesFromRatings(){
   const up = logs.filter(x=>x.rating===1).slice(-8);
@@ -1618,8 +1718,9 @@ function setBusy(b){busy=b;const g=$('#go');if(g){g.innerHTML=b?ic('stop'):ic('u
 function startChat(c,sc,pk){const s=byId('scens',sc),g=[s&&s.opening,c.greeting].filter(Boolean).join('\n\n'),ch={id:uid(),cid:c.id,t:Date.now(),title:'',scid:sc||'',pkid:pk||'',scene:'',note:'',phys:'',spatial:null,msgs:g?[{role:'assistant',content:mac(g,c)}]:[]};chats.unshift(ch);cur=ch.id;save();render()}
 function send(){const e=$('#in'),t=e.value.trim(),ch=CH();if(!t||busy)return;if(ch.id==='muse'&&!museMode())muse.mode='free';e.value='';if(isGroup(ch)){ch.msgs.push({role:'user',content:t});ch.t=Date.now();save();if(gcfg(ch).auto)runGroup(ch);else{render();toast('Tap a character to reply')}return}ch.msgs.push({role:'user',content:t},{role:'assistant',content:''});ch.t=Date.now();save();run(ch)}
 async function run(ch){if(isGroup(ch)&&ch.msgs.at(-1)&&ch.msgs.at(-1).role==='assistant')return runGroupRegen(ch);const a=ch.msgs.at(-1),c=C(ch.cid);a.error='';ctrl=new AbortController();setBusy(true);render();let raf=0,pr=null;
- try{try{await resolveStateBeforeGen(ch,c,ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('pre-flight state failed',e)}pr=await prompt(c,ch);let out=await llm(pr.messages,{signal:ctrl.signal,t:pr.nextOpts&&pr.nextOpts.temp,m:pr.nextOpts&&pr.nextOpts.max_tokens,on:t=>{a.content=t;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
+ try{try{await resolveStateBeforeGen(ch,c,ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('pre-flight state failed',e)}pr=await prompt(c,ch);a.plan=pr.plan||undefined;let out=await llm(pr.messages,{signal:ctrl.signal,rz:pr.rz,t:pr.nextOpts&&pr.nextOpts.temp,m:pr.nextOpts&&pr.nextOpts.max_tokens,on:t=>{a.content=t;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
   if(pr.onReplyFns)for(const fn of pr.onReplyFns){try{const r=await fn(out);if(r!=null)out=String(r)}catch(e){console.warn('onReply',e)}}a.content=out;
+  if(a.content&&!a.error){try{await resolveStateAfterReply(ch,c&&c.name,a.content,ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('post-reply state failed',e)}}
  }catch(e){if(e.name!=='AbortError')a.error=e.message||'Failed'}
  finally{if(pr&&pr.dispose){try{pr.dispose()}catch{}}ctrl=null;setBusy(false);if(!a.content&&!a.error)ch.msgs.pop();save();render()}}
 // turn labelled text into an entity (used by drafting and the muse)
@@ -1645,9 +1746,11 @@ async function draft(kind,src){const b=$('#dg'),o=$('#dr');b.disabled=true;b.tex
    Only the tail changes between speakers, so switching character does not reprocess the whole chat. */
 const castChars=ch=>((ch&&ch.cast)||[ch&&ch.cid]).map(id=>C(id)).filter(Boolean);
 const isGroup=ch=>!!(ch&&ch.id!=='muse'&&ch.cast&&castChars(ch).length>1);
-const gcfg=ch=>({auto:true,max:3,rels:'',talk:{},...((ch&&ch.group)||{})});
+const gcfg=ch=>({auto:true,max:3,rels:'',talk:{},pace:'normal',...((ch&&ch.group)||{})});
+const GPACE={banter:{label:'Banter',ask:'1–3 short sentences of snappy dialogue and micro-action',max:140},normal:{label:'Normal',ask:'1 to 3 short paragraphs',max:350},story:{label:'Story',ask:'2–4 richer paragraphs with atmosphere and physical detail',max:480}};
+const gPace=ch=>GPACE[gcfg(ch).pace]||GPACE.normal;
 const GTALK={quiet:25,normal:50,chatty:80};
-const gName=(ch,m)=>m.role==='user'?cfg.user:(C(m.cid||ch.cid)||{name:'Narrator'}).name;
+const gName=(ch,m)=>m.role==='user'?cfg.user:(m.narrator||m.cid==null?{name:'Scene'}:C(m.cid||ch.cid)||{name:'Narrator'}).name;
 const gMention=(text,c)=>{
   const names=[c.name,String(c.name||'').split(/\s+/)[0]].filter(n=>n&&n.length>=3);
   return names.some(n=>new RegExp('(?<![\\p{L}\\p{N}_])'+rxEsc(n)+'(?![\\p{L}\\p{N}_])','iu').test(text||''));
@@ -1658,7 +1761,8 @@ function gPick(ch){
   let lu=-1;for(let i=M.length-1;i>=0;i--)if(M[i].role==='user'){lu=i;break}
   const spoke=new Map();M.slice(lu+1).filter(m=>m.role==='assistant').forEach(m=>{const k=m.cid||ch.cid;spoke.set(k,(spoke.get(k)||0)+1)});
   const last=M.at(-1),lastText=last?last.content:'',lastSp=last&&last.role==='assistant'?(last.cid||ch.cid):null;
-  const sc=cast.filter(c=>c.id!==lastSp).map(c=>{
+  const present=(c)=>{if(!ch.spatial||!ch.spatial.actors)return true;const a=ch.spatial.actors[c.name];return !a||a.present!==false&&a.present!=='no'};
+  const sc=cast.filter(c=>c.id!==lastSp&&present(c)).map(c=>{
     let s=GTALK[(G.talk||{})[c.id]||'normal']+Math.random()*30;
     if(gMention(lastText,c))s+=100;
     s+=spoke.has(c.id)?-60*spoke.get(c.id):20;
@@ -1685,79 +1789,239 @@ function gClean(t,c,ch){
   if(others){const m=s.match(new RegExp('\\n\\s*\\**\\[?(?:'+others+')\\]?\\**\\s*[:：]'));if(m)s=s.slice(0,m.index).trim()}
   return s;
 }
+// Zero-token repetition guard: scan last few assistant msgs for overused 3-4 word phrases / *action* motifs
+function avoidRepeatConstraint(ch){
+  try{
+    const M=(ch.msgs||[]).filter(m=>m.role==='assistant'&&m.content).slice(-4);
+    if(M.length<2) return '';
+    const phrases=new Map();
+    for(const m of M){
+      const t=String(m.content||'');
+      // *action motifs*
+      for(const mt of t.matchAll(/\*([^*]{4,40})\*/g)){
+        const p=mt[1].trim().toLowerCase().replace(/\s+/g,' ');
+        if(p.split(/\s+/).length>=2) phrases.set(p,(phrases.get(p)||0)+1);
+      }
+      // 3-4 word openers / repeated clauses
+      const sents=t.split(/[.!?\n]+/).map(s=>s.trim()).filter(s=>s.length>12);
+      for(const s of sents){
+        const words=s.toLowerCase().replace(/[^a-z0-9\s']/g,'').split(/\s+/).filter(Boolean);
+        for(let n=3;n<=4;n++){
+          for(let i=0;i+n<=words.length;i++){
+            const p=words.slice(i,i+n).join(' ');
+            if(p.length>10) phrases.set(p,(phrases.get(p)||0)+1);
+          }
+        }
+      }
+    }
+    const over=[...phrases.entries()].filter(([,c])=>c>=2).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([p])=>'"'+p+'"');
+    if(!over.length) return '';
+    return 'Vary phrasing; avoid reusing: '+over.join(', ')+'.';
+  }catch{return ''}
+}
 const gBrief=x=>(x.tagline||String(x.persona||'').replace(/\s+/g,' ').slice(0,200)).trim();
-async function gPrompt(c,ch){
-  const cast=castChars(ch),G=gcfg(ch),s=byId('scens',ch.scid),pk=byId('packs',ch.pkid),p0=cast[0]||c;
+// Build once per group turn so every speaker shares an identical KV prefix (sys + mem + transcript).
+async function gSharedPrefix(ch,signal){
+  const cast=castChars(ch),G=gcfg(ch),s=byId('scens',ch.scid),pk=byId('packs',ch.pkid),p0=cast[0]||{name:'Narrator'};
   const pp=pk?D.prompts.filter(p=>pk.promptIds.includes(p.id)).map(p=>p.content):[];
   const scriptList=pk?D.scripts.filter(p=>pk.scriptIds.includes(p.id)):[];
-  const ran=await runAdvancedScripts(scriptList,c,ch);
-  const scenario=ran.scenario||ch.scene||(s?`${s.title}. ${s.setting}`:p0.scenario);
-  const others=cast.filter(x=>x.id!==c.id);
-  // shared, stable prefix (identical for every speaker)
-  const sys=mac([cfg.sys,
+  // Scripts/lore once, anchored on first cast member — speaker-private injects stay out of the prefix
+  let ran={};try{ran=await runAdvancedScripts(scriptList,p0,ch)}catch(e){console.warn('gShared scripts',e)}
+  const scenario=ran.scenario||ch.scene||(s?`${s.title}. ${s.setting}`:p0.scenario)||'';
+  // Fixed cast order (cast array order) so the Cast: block never reshuffles mid-turn
+  const castBlock=cast.map(x=>`- ${x.name}: ${gBrief(x)}`).join('\n');
+  let sys=mac([cfg.sys,
     `This is a group roleplay with several characters. You write ONE character's turn at a time, as instructed at the end. Characters talk to each other and react to what was just said, not only to ${cfg.user}. Never write ${cfg.user}'s words or actions.`,
-    `Cast:\n${cast.map(x=>`- ${x.name}: ${gBrief(x)}`).join('\n')}`,
+    `Cast:\n${castBlock}`,
     G.rels&&`Relationships:\n${G.rels}`,
     scenario&&`Scenario: ${scenario}`,
     pp.length&&`Additional guidance:\n${pp.join('\n\n')}`,
+    // Shared lore/scripts only (not speaker-private)
+    ran.loreRecent&&ran.loreRecent,
+    ran.extra&&`Active scripts / beats:\n${ran.extra}`,
     cfg.me&&`About ${cfg.user}: ${cfg.me}`].filter(Boolean).join('\n\n'),p0);
+  const h=ch.msgs.slice(0,-1).filter(m=>m.content);
+  // Transcript lines: always mac with the *message author's* card, never the current speaker
+  const lines=h.map(m=>`${gName(ch,m)}: ${mac(m.content,C(m.cid||ch.cid)||p0)}`);
+  if(!isCloudRun(ch))await calibrateTokens(sys+'\n'+lines.slice(-8).join('\n'),ch.id+'_gshare');
+  let budget=+cfg.mem||2750;
+  // Reserve room for a typical speaker tail (~card+ask+spatial+plan)
+  const tailReserve=420;
+  if(!isCloudRun(ch))budget=Math.min(budget,(cfg.n_ctx||4096)-estTok(sys)-tailReserve-(cfg.m||512)-96);
+  budget=Math.max(256,budget);
+  const memTxt=await memEnsure(ch,budget);
+  if(memTxt){sys+='\n\n'+memTxt;budget=Math.max(256,budget-estTok(memTxt))}
+  const upto=(ch.mem&&ch.mem.upto)||0;
+  const lines2=ch.msgs.slice(0,-1).slice(upto).filter(m=>m.content).map(m=>`${gName(ch,m)}: ${mac(m.content,C(m.cid||ch.cid)||p0)}`);
+  let n=0,k=lines2.length;
+  while(k>0){const t=estTok(lines2[k-1])+4;if(k<lines2.length&&n+t>budget)break;n+=t;k--}
+  const transcriptLines=lines2.slice(k);
+  const sliceMsgs=ch.msgs.slice(0,-1).slice(upto).filter(m=>m.content);
+  let nn=0,kk=sliceMsgs.length;
+  while(kk>0){const t=estTok(sliceMsgs[kk-1].content)+8;if(kk<sliceMsgs.length&&nn+t>budget)break;nn+=t;kk--}
+  const turnSlice=sliceMsgs.slice(kk);
+  return{
+    cast,G,p0,ran,scenario,sys,budget,upto,
+    transcriptLines,turnSlice,
+    // Shared spatial snapshot (do not re-read a mutated ch.spatial mid-turn into the *prefix*; spatial still rides in tail)
+    spBlock:cfg.phys?spatialBlock(ch.spatial):'',
+    dispose:ran.dispose||null
+  };
+}
+async function gPrompt(c,ch,planBlock='',shared=null){
+  const sh=shared||await gSharedPrefix(ch);
+  const cast=sh.cast,G=sh.G,p0=sh.p0,others=cast.filter(x=>x.id!==c.id);
+  let sys=sh.sys; // already includes mem — must be byte-identical across speakers
+  const spBlock=sh.spBlock;
+  const noteTxt=(ch.note&&sh.transcriptLines.length)?`[Note for the next reply: ${mac(ch.note,c)}]`:'';
+  const persona=c.persona,ex=c.examples;
+  const voice=c.voice&&String(c.voice).trim();
+  const memRels=((ch.mem&&ch.mem.rels)||[]).filter(r=>String(r.who||'').toLowerCase()===String(c.name||'').toLowerCase()).slice(0,4);
+  const memKnow=((ch.mem&&ch.mem.knowledge)||[]).filter(k=>String(k.known_by||'').toLowerCase().includes(String(c.name||'').toLowerCase())).slice(0,3);
+  const privBits=[
+    voice&&`Voice: ${voice}`,
+    memRels.length&&`Stance:\n${memRels.map(r=>`- toward ${r.toward}: ${r.stance}${r.note?' — '+r.note:''}`).join('\n')}`,
+    memKnow.length&&`Private knowledge (only ${c.name} knows these):\n${memKnow.map(k=>'- '+k.fact).join('\n')}`
+  ].filter(Boolean);
+  // SPEAKER TAIL ONLY — anything here may differ per character; never put this in sys
+  const card=mac([`[Now writing: ${c.name}]`,persona&&`Persona: ${persona}`,...privBits,c.lore&&`World notes:\n${c.lore}`,ex&&`Example dialogue:\n${ex}`].filter(Boolean).join('\n'),c);
+  const avoid=avoidRepeatConstraint(ch);
+  const pace=gPace(ch);
+  const lenAsk=planBlock?'following the scene plan above, about one short paragraph per beat, ':pace.ask+', ';
+  const ask=`Write ONLY ${c.name}'s next turn: ${lenAsk}*actions* in asterisks, speech in quotes. Do not begin with "${c.name}:". Do not write for ${[cfg.user,...others.map(x=>x.name)].join(' or ')}. React to the last lines; you may speak to another character directly.${avoid?' '+avoid:''}`;
+  const tail=[spBlock,noteTxt,planBlock,card,ask].filter(Boolean).join('\n\n');
+  const nextOpts={};nextOpts.max_tokens=Math.min(cfg.m||512,pace.max);if(planBlock||rzMode(ch)==='write')nextOpts.max_tokens=Math.max(nextOpts.max_tokens,Math.round((cfg.rzLen||700)*0.7));
+  const stop=[cfg.user,...others.map(x=>x.name)].filter(Boolean).slice(0,4).map(x=>'\n'+x+':');
+  // Prefer block format for multi-speaker sequential generation (longer shared token prefix).
+  // turns format still shares system+prior messages; only the final message content varies.
+  const fmt=(cfg.gFmt||G.fmt||'block');
+  if(fmt==='turns'){
+    const turns=sh.turnSlice.map(m=>{
+      const name=gName(ch,m);
+      const body=mac(m.content,C(m.cid||ch.cid)||p0);
+      return {role:m.role==='user'?'user':'assistant', content:m.role==='user'?body:`[${name}]\n${body}`};
+    });
+    // Ensure starts with user for picky templates
+    if(turns.length&&turns[0].role==='assistant') turns.unshift({role:'user',content:'*The scene continues.*'});
+    if(!turns.length) turns.push({role:'user',content:'*The scene is just beginning.*'});
+    turns[turns.length-1].content += '\n\n'+tail;
+    return{messages:[{role:'system',content:sys},...turns],onReplyFns:[],nextOpts,dispose:null,stop,rz:rzMode(ch)==='write',shared:sh};
+  }
+  const transcript=sh.transcriptLines.length?`[Story so far]\n${sh.transcriptLines.join('\n')}`:'[The scene is just beginning.]';
+  return{messages:[{role:'system',content:sys},{role:'user',content:transcript+'\n\n'+tail}],onReplyFns:[],nextOpts,dispose:null,stop,rz:rzMode(ch)==='write',shared:sh};
+}
+// Narrator / Scene beat: pure environmental, ambient, sensory prose — no character dialogue or internal monologue.
+async function narratorPrompt(ch,planBlock=''){
+  const cast=castChars(ch),G=gcfg(ch),s=byId('scens',ch.scid),pk=byId('packs',ch.pkid),p0=cast[0]||{name:'Narrator'};
+  const scriptList=pk?D.scripts.filter(p=>pk.scriptIds.includes(p.id)):[];
+  let ran={};try{ran=await runAdvancedScripts(scriptList,p0,ch)}catch(e){console.warn('narrator scripts',e)}
+  const scenario=ran.scenario||ch.scene||(s?`${s.title}. ${s.setting}`:p0.scenario)||'';
+  let sys=mac([cfg.sys||'',
+    `You are the Narrator / camera for a multi-character roleplay. Write only environmental, ambient, and sensory prose: setting, weather, light, sound, background action, and physical details of the space. Do NOT write dialogue, internal thoughts, or actions for any named character (including ${cfg.user}). Do not invent plot that belongs to a character's turn.`,
+    `Cast present: ${cast.map(x=>x.name).join(', ')||'(none)'}`,
+    G.rels&&`Relationships:\n${G.rels}`,
+    scenario&&`Scenario: ${scenario}`].filter(Boolean).join('\n\n'),p0);
   const spBlock=cfg.phys?spatialBlock(ch.spatial):'';
   const h=ch.msgs.slice(0,-1).filter(m=>m.content);
-  const noteTxt=(ch.note&&h.length)?`[Note for the next reply: ${mac(ch.note,c)}]`:'';
-  const ex=ran.examples||c.examples,persona=ran.persona||c.persona;
-  const card=mac([`[Now writing: ${c.name}]`,persona&&`Persona: ${persona}`,c.lore&&`World notes:\n${c.lore}`,ex&&`Example dialogue:\n${ex}`].filter(Boolean).join('\n'),c);
-  const ask=`Write ONLY ${c.name}'s next turn: 1 to 3 short paragraphs, *actions* in asterisks, speech in quotes. Do not begin with "${c.name}:". Do not write for ${[cfg.user,...others.map(x=>x.name)].join(' or ')}. React to the last lines; you may speak to another character directly.`;
-  const tail=[spBlock,ran.loreRecent,ran.extra&&`Active scripts / beats:\n${ran.extra}`,noteTxt,card,ask].filter(Boolean).join('\n\n');
-  const nextOpts=ran.nextOpts||{};if(!nextOpts.max_tokens)nextOpts.max_tokens=Math.min(cfg.m||512,350);
+  const noteTxt=(ch.note&&h.length)?`[Note for the next reply: ${mac(ch.note,p0)}]`:'';
+  const ask=`Write a short Scene / ambient beat (1–3 short paragraphs). Focus on surroundings, senses, atmosphere, and any environmental change. No dialogue. No character names speaking.`;
+  const tail=[spBlock,ran.loreRecent,ran.extra&&`Active scripts / beats:\n${ran.extra}`,noteTxt,planBlock,ask].filter(Boolean).join('\n\n');
+  const nextOpts=ran.nextOpts||{};if(!nextOpts.max_tokens)nextOpts.max_tokens=Math.min(cfg.m||512,280);
   const lines=h.map(m=>`${gName(ch,m)}: ${mac(m.content,C(m.cid||ch.cid)||p0)}`);
-  if(!cfg.cloud)await calibrateTokens(sys+'\n'+lines.slice(-8).join('\n'),ch.id);
+  if(!isCloudRun(ch))await calibrateTokens(sys+'\n'+lines.slice(-6).join('\n'),ch.id+'_narr');
   let budget=+cfg.mem||2750;
-  if(!cfg.cloud)budget=Math.min(budget,(cfg.n_ctx||4096)-estTok(sys)-estTok(tail)-nextOpts.max_tokens-96);
+  if(!isCloudRun(ch))budget=Math.min(budget,(cfg.n_ctx||4096)-estTok(sys)-estTok(tail)-(nextOpts.max_tokens||280)-96);
   budget=Math.max(256,budget);
-  let n=0,k=lines.length;
-  while(k>0){const t=estTok(lines[k-1])+4;if(k<lines.length&&n+t>budget)break;n+=t;k--}
-  const transcript=lines.length?`[Story so far]\n${lines.slice(k).join('\n')}`:'[The scene is just beginning.]';
-  const stop=[cfg.user,...others.map(x=>x.name)].filter(Boolean).slice(0,4).map(x=>'\n'+x+':');
-  return{messages:[{role:'system',content:sys},{role:'user',content:transcript+'\n\n'+tail}],onReplyFns:ran.onReplyFns||[],nextOpts,dispose:ran.dispose||null,stop};
+  let L2=lines;const memTxt=await memEnsure(ch,budget);
+  if(memTxt){sys+='\n\n'+memTxt;budget=Math.max(256,budget-estTok(memTxt));L2=ch.msgs.slice(0,-1).slice(ch.mem.upto).filter(m=>m.content).map(m=>`${gName(ch,m)}: ${mac(m.content,C(m.cid||ch.cid)||p0)}`)}
+  let n=0,k=L2.length;
+  while(k>0){const t=estTok(L2[k-1])+4;if(k<L2.length&&n+t>budget)break;n+=t;k--}
+  const transcript=L2.length?`[Story so far]\n${L2.slice(k).join('\n')}`:'[The scene is just beginning.]';
+  return{messages:[{role:'system',content:sys},{role:'user',content:transcript+'\n\n'+tail}],onReplyFns:ran.onReplyFns||[],nextOpts,dispose:ran.dispose||null,stop:[],rz:false};
 }
 // one model call for one speaker, streaming into message a
-async function genTurn(ch,c,a){
+// opts.shared = precomputed gSharedPrefix result (required for KV reuse across speakers in one group turn)
+async function genTurn(ch,c,a,opts={}){
   a.error='';let raf=0,pr=null;
   try{
     const prev=ch.msgs.at(-2);
     if(prev&&prev.role==='user'){try{await resolveStateBeforeGen(ch,c,ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('pre-flight state failed',e)}}
     if(ch.spatial)castChars(ch).forEach(x=>spEnsure(ch.spatial,x.name));
-    pr=await gPrompt(c,ch);
-    let out=await llm(pr.messages,{signal:ctrl.signal,t:pr.nextOpts.temp,m:pr.nextOpts.max_tokens,stop:pr.stop,
-      on:t=>{a.content=gClean(t,c,ch);if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
-    out=gClean(out,c,ch);
+    let pb=opts.planBlock||'';
+    // Local micro-director when cloud Reasoner is off and no plan was supplied
+    if(!opts.narrator&&!pb&&rzMode(ch)==='off'){
+      try{pb=await localDirectorCue(ch,c,ctrl&&ctrl.signal)||''}catch(e){if(e&&e.name==='AbortError')throw e}
+    }
+    pr=await (opts.narrator ? narratorPrompt(ch,pb) : gPrompt(c,ch,pb,opts.shared||null));
+    a.plan=pb||undefined;
+    let out=await llm(pr.messages,{signal:ctrl.signal,rz:pr.rz,t:pr.nextOpts&&pr.nextOpts.temp,m:pr.nextOpts&&pr.nextOpts.max_tokens,stop:pr.stop,
+      on:t=>{a.content=opts.narrator?String(t||'').trim():gClean(t,c,ch);if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(live){live.innerHTML=md(a.content);$('#v').scrollTop=$('#v').scrollHeight}})}});
+    out=opts.narrator?String(out||'').trim():gClean(out,c,ch);
     for(const fn of pr.onReplyFns||[]){try{const r=await fn(out);if(r!=null)out=String(r)}catch(e){console.warn('onReply',e)}}
     a.content=out;
+    // Post-reply spatial delta so NPC moves / draws / leaves update ch.spatial for the next speaker
+    if(a.content&&!a.error){
+      try{await resolveStateAfterReply(ch, opts.narrator?'':(c&&c.name), a.content, ctrl&&ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('post-reply state failed',e)}
+    }
   }catch(e){if(e.name!=='AbortError')a.error=e.message||'Failed'}
   finally{if(pr&&pr.dispose){try{pr.dispose()}catch{}}}
 }
 // a whole turn: director picks a speaker, the line is appended, repeat. forced = a character id (one line, no loop)
 async function runGroup(ch,forced){
   const G=gcfg(ch);let n=0;ctrl=new AbortController();setBusy(true);
+  const isNarr=forced==='__narrator__';
   try{
+    // One-shot Narrator / Scene beat
+    if(isNarr){
+      const a={role:'assistant',content:'',cid:null,narrator:1};ch.msgs.push(a);render();
+      await genTurn(ch,castChars(ch)[0]||{name:'Narrator'},a,{narrator:true});
+      if(a.error||!a.content||ctrl.signal.aborted){if(!a.content&&!a.error)ch.msgs.pop()}
+      return;
+    }
+    let plan=null,order=null;
+    if(rzMode(ch)==='plan'&&(forced||cfg.rzDirect!==false)){
+      rzNow='The director is planning the scene…';render();
+      const only=forced?C(forced):null;
+      plan=await rzPlanGroup(ch,only,ctrl.signal);rzNow='';
+      if(plan){
+        if(only)order=[only];
+        else{const cast=castChars(ch),seq=[];for(const nm of plan.speakers){if(/^(user|you|player)$/i.test(nm)||nm.toLowerCase()===String(cfg.user).toLowerCase())break;const x=rzFindChar(nm,cast);if(x&&!seq.includes(x))seq.push(x)}order=seq.slice(0,G.max)}
+        if(!order.length)order=null;
+      }
+    }
+    // One shared prefix for the whole multi-speaker turn → max KV-cache hits on llama.cpp
+    let shared=null;
+    try{shared=await gSharedPrefix(ch,ctrl.signal)}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('gSharedPrefix',e)}
     for(;;){
-      let c=forced?C(forced):null;
-      if(!c){
+      let c=forced?C(forced):null,pb='';
+      if(order){if(n>=order.length)break;c=order[n];pb=rzBlock(plan,c,n===0)}
+      else if(!c){
         const p=gPick(ch);if(!p)break;
         if(n>0&&(n>=G.max||!gContinue(ch,p)))break;
         c=p.c;
       }
       const a={role:'assistant',content:'',cid:c.id};ch.msgs.push(a);render();
-      await genTurn(ch,c,a);
+      await genTurn(ch,c,a,{planBlock:pb,shared});
       if(a.error||!a.content||ctrl.signal.aborted){if(!a.content&&!a.error)ch.msgs.pop();break}
       n++;save();
-      if(forced||!G.auto)break;
+      // After first speaker, history grew — rebuild shared transcript suffix only when needed
+      // (keep sys+mem identical; append new lines to transcript for subsequent speakers)
+      if(shared&&a.content){
+        const who=c.name||'Character';
+        const line=`${who}: ${a.content}`;
+        shared.transcriptLines=[...shared.transcriptLines,line];
+        shared.turnSlice=[...shared.turnSlice,{role:'assistant',content:a.content,cid:c.id}];
+        // Spatial may have updated; keep spBlock in tail current without touching sys
+        shared.spBlock=cfg.phys?spatialBlock(ch.spatial):shared.spBlock;
+      }
+      if(forced||(!order&&!G.auto))break;
     }
-  }finally{ctrl=null;setBusy(false);const l=ch.msgs.at(-1);if(l&&l.role==='assistant'&&!l.content&&!l.error)ch.msgs.pop();save();render()}
+    if(shared&&shared.dispose){try{shared.dispose()}catch{}}
+  }finally{rzNow='';ctrl=null;setBusy(false);const l=ch.msgs.at(-1);if(l&&l.role==='assistant'&&!l.content&&!l.error)ch.msgs.pop();save();render()}
 }
 async function runGroupRegen(ch){
   const a=ch.msgs.at(-1),c=C(a.cid||ch.cid);ctrl=new AbortController();setBusy(true);render();
-  try{await genTurn(ch,c,a)}finally{ctrl=null;setBusy(false);if(!a.content&&!a.error)ch.msgs.pop();save();render()}
+  try{let pb='';if(rzMode(ch)==='plan'){rzNow='Planning…';render();const pl=await rzPlanGroup(ch,c,ctrl.signal);rzNow='';if(pl)pb=rzBlock(pl,c,true)}await genTurn(ch,c,a,{planBlock:pb})}finally{rzNow='';ctrl=null;setBusy(false);if(!a.content&&!a.error)ch.msgs.pop();save();render()}
 }
 function startGroup(c,sc,pk,extra){
   const s=byId('scens',sc),cast=[c,...extra.map(id=>C(id)).filter(Boolean)],msgs=[];
@@ -1766,7 +2030,10 @@ function startGroup(c,sc,pk,extra){
   const ch={id:uid(),cid:c.id,cast:cast.map(x=>x.id),group:{auto:true,max:3,rels:'',talk:{}},t:Date.now(),title:'',scid:sc||'',pkid:pk||'',scene:'',note:'',phys:'',spatial:null,msgs};
   chats.unshift(ch);cur=ch.id;save();render();
 }
-const gBar=ch=>`<div class="gbar"><span class="hint" style="margin:0 4px 0 0;align-self:center">${gcfg(ch).auto?'Speak:':'Who replies?'}</span>${castChars(ch).map(c=>`<button class="btn sm" data-a="gspeak" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div>`;
+const gBar=(ch,extra='')=>{
+  const pace=gPace(ch);
+  return `<div class="gbar"><span class="hint" style="margin:0 4px 0 0;align-self:center">${gcfg(ch).auto?'Speak:':'Who replies?'}</span>${castChars(ch).map(c=>`<button class="btn sm" data-a="gspeak" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="btn sm" data-a="gnarr" title="Environment / ambient / sensory beat (no dialogue)">Scene</button><button class="btn sm" data-a="gcont" title="Let the characters continue without you typing">Continue</button><button class="btn sm" data-a="gpace" title="Reply length/style: Banter (snappy) → Normal → Story (atmospheric)">${esc(pace.label)}</button>${extra}</div>`;
+};
 function gSceneHtml(ch){
   const cast=castChars(ch),G=gcfg(ch),others=D.chars.filter(x=>!cast.some(y=>y.id===x.id)),grp=cast.length>1;
   const tk=[['quiet','Quiet'],['normal','Normal'],['chatty','Chatty']];
@@ -1774,15 +2041,507 @@ function gSceneHtml(ch){
    +(grp?cast.map(x=>`<div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:nowrap"><span class="lbt" style="flex:1"><b>${esc(x.name)}</b></span><select class="g-talk" data-id="${x.id}" style="width:auto;flex:none">${tk.map(([v,l])=>`<option value="${v}"${((G.talk||{})[x.id]||'normal')===v?' selected':''}>${l}</option>`).join('')}</select><button class="btn sm r" data-a="grem" data-id="${x.id}">Remove</button></div>`).join('')
       +SEL('g-auto','Who speaks',[['1','Auto: characters decide, and talk to each other'],['0','Manual: I tap who replies']],G.auto?'1':'0')
       +SEL('g-max','Most replies per turn',[['1','1'],['2','2'],['3','3'],['4','4'],['5','5']],String(G.max))
+      +SEL('g-pace','Reply pace',[['banter','Banter: 1–3 snappy sentences'],['normal','Normal: 1–3 short paragraphs'],['story','Story: 2–4 atmospheric paragraphs']],G.pace||'normal')
       +F('g-rels','Relationships (optional)',G.rels||'',1)
       +'<p class="hint">Quiet characters speak up less; Chatty ones jump in more. A character who is addressed by name almost always answers. Example: “Mira and Vex are old rivals. Dane secretly works for Vex.”</p>'
     :'<p class="hint">Add a second character to turn this story into a group chat.</p>')
    +(others.length?`<div class="row" style="gap:8px;margin:8px 0"><select id="g-add" class="in" style="margin:0;flex:1">${others.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button class="btn sm p" data-a="gadd">Add</button></div>`:'');
 }
 
+
+/* ── Reasoner (optional cloud planner) ──────────────────────────────────────────────────────────────
+   Off    : nothing changes.
+   Plan   : a cloud reasoner reads the story, cast, active lore and scene state and returns a short beat plan;
+            the normal writer (local or cloud) turns it into prose in each character's voice.
+   Write  : the reasoner writes the reply itself (routed through llm({rz:true})).
+   Beats are not boxes. Every beat sits on one axis  ambient ↔ character ↔ story ↔ lore  and declares where it starts
+   and where it drifts to (flow "ambient>story" passes through character). The writer weaves each beat as ONE passage.
+   If the reasoner is off, unset, slow or fails, generation continues exactly as before. */
+const RZ_O=/(^|[\/:])o[1-9]\b|gpt-5/i;
+const RZ_BEATS={few:3,normal:5,rich:8};
+const RZ_AXIS=['ambient','character','story','lore'];
+let rzNow='',rzWarnT=0;
+const rzConfigured=()=>!!(cfg.rzKey&&cfg.rzModel&&cfg.rzUrl);
+const rzMode=ch=>{if(!rzConfigured()||!cfg.rzMode||cfg.rzMode==='off')return'off';if(ch&&(ch.id==='muse'||ch.rz==='off'))return'off';return cfg.rzMode==='write'?'write':'plan'};
+const isCloudRun=ch=>!!cfg.cloud||rzMode(ch)==='write';
+const rzBase=()=>String(cfg.rzUrl||'').replace(/\/$/,'');
+/* Local micro-director (Slot 2 / 9181): when the cloud Reasoner is off, optionally ask the
+   state-tracker GGUF for a 2–3 line cmpack cue so the writer still gets a beat gradient. */
+const localDirOn=()=>cfg.localDir!==false&&(cfg.physMode==='auto'||cfg.physMode==='daemon'||cfg.physMode==='main');
+async function localDirectorCue(ch,c,signal){
+  if(!localDirOn()||!c) return '';
+  const to=new AbortController();
+  const tm=setTimeout(()=>to.abort(), Math.min(3500, +cfg.physTimeout||6000));
+  const fwd=()=>to.abort();
+  if(signal){ if(signal.aborted) return ''; signal.addEventListener('abort',fwd,{once:true}); }
+  try{
+    const last=(ch.msgs||[]).filter(m=>m.content).slice(-4).map(m=>`${gName(ch,m)}: ${(m.content||'').slice(0,240)}`).join('\n');
+    const sp=cfg.phys?spatialBlock(ch.spatial):'';
+    const sys='You are a micro-director for a small local roleplay model. Output ONLY these lines (no prose, no markdown):\nspeaker: '+c.name+'\nfocus: one of ambient>character | character>story | story>lore | ambient>story\nbeat: one sentence of what should happen this turn\navoid: one concrete thing to avoid\nKeep each value under 20 words.';
+    const user=['[Speaker] '+c.name,sp&&('[Scene]\n'+sp),last&&('[Recent]\n'+last),'Cue:'].filter(Boolean).join('\n\n');
+    const opts={t:0.2,m:90,top_k:20,top_p:0.85,min_p:0.05,stop:['\n\n'],signal:to.signal};
+    let out='';
+    try{ out=await llmDaemonOnly([{role:'system',content:sys},{role:'user',content:user}],opts) }
+    catch{ try{ if(cfg.physMode==='main'||cfg.physMode==='auto') out=await llmPhysFallback([{role:'system',content:sys},{role:'user',content:user}],opts) }catch{} }
+    out=String(out||'').trim();
+    if(!out||out.length<12||/^none\b/i.test(out)) return '';
+    // Normalize into a compact plan block the writer already understands
+    const lines=out.split(/\n+/).map(l=>l.trim()).filter(Boolean).slice(0,5);
+    const map={}; for(const l of lines){const m=l.match(/^(speaker|focus|beat|avoid)\s*[:\-]\s*(.+)$/i);if(m)map[m[1].toLowerCase()]=m[2].trim()}
+    if(!map.beat&&!map.focus) return '';
+    const focus=map.focus||'character>story';
+    const beat=map.beat||out.slice(0,120);
+    return `[Local cue for ${c.name}: follow it naturally and never mention it]\n1. ${focus}: ${beat}${map.avoid?'\nAvoid: '+map.avoid:''}`;
+  }catch(e){
+    if(signal&&signal.aborted) throw e;
+    return '';
+  }finally{
+    clearTimeout(tm); if(signal) signal.removeEventListener('abort',fwd);
+  }
+}
+function rzHeaders(){
+  const h={'Content-Type':'application/json'};
+  if(cfg.rzKey)h.Authorization='Bearer '+cfg.rzKey;
+  if((cfg.rzUrl||'').includes('openrouter')){h['HTTP-Referer']='https://szop.local';h['X-Title']='Szop'}
+  return h;
+}
+const rzWarn=m=>{if(Date.now()-rzWarnT>30000){rzWarnT=Date.now();toast('Reasoner unavailable: '+m+'. Writing without a plan.')}};
+// one non-streaming chat call to the reasoner; strips <think> blocks; times out (so a slow model can't hang a turn)
+async function rzCall(msgs,o={}){
+  const ctl=new AbortController();let timedOut=false;
+  const tm=setTimeout(()=>{timedOut=true;ctl.abort()},o.timeout||75000),onAbort=()=>ctl.abort();
+  if(o.signal){if(o.signal.aborted)ctl.abort();else o.signal.addEventListener('abort',onAbort,{once:true})}
+  try{
+    const body={model:cfg.rzModel,messages:msgs,stream:false},max=o.max||1500;
+    if(RZ_O.test(cfg.rzModel||''))body.max_completion_tokens=max;else{body.max_tokens=max;body.temperature=o.temp??0.7}
+    const r=await fetch(rzBase()+'/chat/completions',{method:'POST',headers:rzHeaders(),signal:ctl.signal,body:J.stringify(body)});
+    if(!r.ok){let d='';try{const j=await r.json();d=(j.error&&(j.error.message||j.error))||''}catch{}throw Error('HTTP '+r.status+(d?': '+String(d).slice(0,140):''))}
+    const j=await r.json();let t=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
+    if(Array.isArray(t))t=t.map(p=>p.text||'').join('');
+    return String(t).replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
+  }catch(e){if(e.name==='AbortError'){if(timedOut)throw Error('timed out');throw e}throw e}
+  finally{clearTimeout(tm);if(o.signal)o.signal.removeEventListener('abort',onAbort)}
+}
+function rzSys(group,beats,maxSp){
+  const A=cfg.rzAmb??4,C=cfg.rzChr??8,S=cfg.rzSto??6,L=cfg.rzLor??3;
+  return `You are the story director for a roleplay. You do NOT write the reply. You plan it for a separate writer model that will turn your plan into prose in each character's own voice.
+Read everything, then decide what should happen next in the scene${group?' and who should speak':''}.
+
+Reply in exactly this format and nothing else:
+TONE: a few words
+${group?`SPEAKERS: Name, Name   (who speaks this turn, in order: 1 to ${maxSp} names. If a character speaks directly to ${cfg.user} and ends the turn, list them last. The writer for each character only sees that character's beats.)\n`:''}BEAT 1 | ${group?'who':'Name'} | flow | one or two sentences
+BEAT 2 | ... and so on, about ${beats} beats (give or take one), in the order they should happen.
+${group?'"who" is the character the beat belongs to, or SCENE for narration and atmosphere that goes to the first speaker.\n':''}
+GRADIENT: beats are not separate boxes. Every beat sits on this axis: ambient <-> character <-> story <-> lore. "flow" says where the beat starts and where it drifts to. Examples: ambient>story (start in the surroundings, pass through a character, arrive at the plot), character>lore, lore>ambient, or a single layer such as character. A flow may run in either direction and span one to four layers. Write each beat's sentences so they already blend the layers they pass through, as one smooth passage rather than separate notes.
+Layers: ambient = setting, atmosphere, senses, small physical details. character = a character's feelings, body language, motives and speech. story = events, stakes, decisions, consequences, changing relationships. lore = world facts, history, rules and significant objects, using only the lore provided and never contradicting it.
+Overall emphasis (0 to 10): ambient ${A}, character ${C}, story ${S}, lore ${L}. Let the mix across all beats follow it.
+
+Rules: never write the reply itself or full dialogue lines (a few quoted words per beat at most). Never decide what ${cfg.user} says, thinks or does. Keep every character consistent with their persona. Move the story forward; do not repeat what was just said.
+
+Example:
+TONE: tense, quiet
+${group?'SPEAKERS: Mira, Vex\n':''}BEAT 1 | ${group?'SCENE':'Mira'} | ambient>character | Rain ticks on the shutters; ${group?'Mira':'she'} keeps her eyes on the door and wipes the same cup twice.
+BEAT 2 | ${group?'Mira':'Mira'} | character>story | She admits she saw the stranger leave with the ledger, which changes who can be trusted.
+${group?'BEAT 3 | Vex | story>lore | Vex recognises the guild seal on the ledger and says what it once meant.\n':'BEAT 3 | Mira | story>lore | She mentions the old guild seal on the ledger and what it once meant.\n'}`;
+}
+function rzHist(ch){
+  const lines=ch.msgs.slice(cfg.rzCtx==='full'?memFrom(ch):0).filter(m=>m.content).map(m=>`${m.role==='user'?cfg.user:((C(m.cid||ch.cid)||{}).name||'Narrator')}: ${m.content}`);
+  if(cfg.rzCtx==='full'){let n=0,k=lines.length;while(k>0){const t=estTok(lines[k-1])+4;if(k<lines.length&&n+t>6000)break;n+=t;k--}return lines.slice(k)}
+  return lines.slice(-14);
+}
+const rzFindChar=(nm,cast)=>{const n=String(nm||'').toLowerCase().replace(/[*_.]/g,'').trim();if(!n)return null;
+  return cast.find(c=>c.name.toLowerCase()===n)||cast.find(c=>c.name.toLowerCase().split(/\s+/)[0]===n.split(/\s+/)[0])||cast.find(c=>c.name.toLowerCase().includes(n)||n.includes(c.name.toLowerCase()))||null};
+// "ambient>story", "character to lore", "Story" -> {from,to} (or null)
+function rzFlow(s){
+  s=String(s||'').toLowerCase();if(s.split(/\s+/).length>7)return null;
+  const ls=[...s.matchAll(/ambient|character|story|lore/g)].map(m=>m[0]);
+  return ls.length?{from:ls[0],to:ls[ls.length-1]}:null;
+}
+function rzParse(t,cast){
+  const out={tone:'',speakers:[],beats:[],fallback:'',raw:String(t||'')};
+  for(const raw of out.raw.replace(/\r/g,'').split('\n')){
+    const l=raw.trim();let m;
+    if(m=l.match(/^[-*#\s]*\**tone\**\s*[:：]\s*(.+)$/i)){out.tone=m[1].replace(/\*+/g,'').trim();continue}
+    if(m=l.match(/^[-*#\s]*\**speakers?\**\s*[:：]\s*(.+)$/i)){out.speakers=m[1].replace(/\(.*?\)/g,'').split(/[,;>]|\band\b/i).map(x=>x.replace(/[*_.]/g,'').trim()).filter(Boolean);continue}
+    if(/^[-*#\s]*\**beat\b/i.test(l)){
+      const parts=l.replace(/^[-*#\s]*\**beat\s*\d*\**\s*[|:.\-]?\s*/i,'').split('|').map(x=>x.replace(/\*+/g,'').trim());
+      let who='',fl=null,text='';
+      if(parts.length>=3&&rzFlow(parts[1])){who=parts[0];fl=rzFlow(parts[1]);text=parts.slice(2).join(' | ')}
+      else if(parts.length>=2&&rzFlow(parts[0])){fl=rzFlow(parts[0]);text=parts.slice(1).join(' | ')}
+      else text=parts.join(' | ');
+      text=text.trim();if(!text)continue;
+      const x=/^scene|narrat/i.test(who)?null:rzFindChar(who,cast);
+      fl=fl||{from:'story',to:'story'};
+      out.beats.push({cid:x?x.id:(cast.length===1?cast[0].id:''),from:fl.from,to:fl.to,text});
+    }
+  }
+  if(!out.beats.length&&out.raw.trim().length>20)out.fallback=out.raw.trim().slice(0,1200);
+  return out;
+}
+// the plan text that rides at the end of the writer prompt for one speaker
+function rzBlock(plan,c,first){
+  if(!plan)return'';
+  const mine=plan.beats.filter(b=>b.cid===c.id||(first&&!b.cid));
+  if(!mine.length&&!(plan.fallback&&first))return'';
+  const body=mine.length?mine.map((b,i)=>`${i+1}. ${b.from===b.to?b.from:b.from+'\u2192'+b.to}: ${b.text}`).join('\n'):plan.fallback;
+  // Upcoming beats cue so this speaker leaves room for the next planned speaker
+  let upcoming='';
+  if(plan.beats&&plan.beats.length){
+    const later=plan.beats.filter(b=>b.cid&&b.cid!==c.id);
+    if(later.length){
+      const next=later[0];
+      const who=C(next.cid)||{name:'the next speaker'};
+      upcoming=`\nUpcoming: leave room for ${who.name||'next'} (${next.from===next.to?next.from:next.from+'\u2192'+next.to}: ${String(next.text||'').slice(0,80)}).`;
+    }
+  }
+  return `[Scene plan for ${c.name}: follow it naturally and never mention it]\n${plan.tone?`Tone: ${plan.tone}\n`:''}Beats in order. Each beat is ONE continuous passage that drifts along its arrow across ambient (surroundings and senses), character (feelings, body and speech), story (events and stakes) and lore (world facts). Blend smoothly; never split a beat into separate ambient / character / lore paragraphs.\n${body}${upcoming}\nWrite roughly one short paragraph per beat (a beat may flow across paragraphs).`;
+}
+// ask the reasoner for a plan. o: {cast, who, scenario, rels, extra, maxSp, signal}. Returns a parsed plan or null (never throws except on user abort).
+async function rzPlanTurn(ch,o){
+  const cast=o.cast,who=o.who||cast,group=cast.length>1,beats=RZ_BEATS[cfg.rzBeats]||5;
+  const brief=(x,n)=>String(x.persona||'').replace(/\s+/g,' ').slice(0,n);
+  const sp=cfg.phys?spatialBlock(ch.spatial):'',note=ch.note?`[Author's note]\n${ch.note}`:'';
+  const user=[`[Cast]\n`+cast.map(x=>`- ${x.name}: ${brief(x,group?700:1500)}${x.lore?` | Notes: ${String(x.lore).replace(/\s+/g,' ').slice(0,400)}`:''}`).join('\n'),
+    o.scenario&&`[Scenario]\n${o.scenario}`,o.rels&&`[Relationships]\n${o.rels}`,
+    o.extra&&`[Lore and scripts active now]\n${o.extra}`,sp&&`[Scene state]\n${sp}`,note,
+    memBlock(ch),`[Story so far]\n${rzHist(ch).join('\n')||'(the scene is just beginning)'}`,
+    `[Task] Plan the next turn. ${group?`Characters who may speak: ${who.map(x=>x.name).join(', ')}.`:`The speaker is ${who[0].name}.`}`].filter(Boolean).join('\n\n');
+  try{
+    const out=await rzCall([{role:'system',content:rzSys(group,beats,o.maxSp||who.length)},{role:'user',content:user}],{signal:o.signal,max:beats*200+1400});
+    const pl=rzParse(out,cast);
+    return (pl.beats.length||pl.fallback)?pl:null;
+  }catch(e){if(e.name==='AbortError')throw e;rzWarn(e.message||'error');return null}
+}
+// group: one plan for the whole turn (speaker order + each speaker's beats). only = force a single speaker.
+async function rzPlanGroup(ch,only,signal){
+  const cast=castChars(ch),G=gcfg(ch),first=only||cast[0],s=byId('scens',ch.scid),pk=byId('packs',ch.pkid);
+  const scriptList=pk?D.scripts.filter(p=>pk.scriptIds.includes(p.id)):[];
+  let ran={};try{ran=await runAdvancedScripts(scriptList,first,ch)}catch(e){console.warn('plan scripts',e)}
+  const scenario=ran.scenario||ch.scene||(s?`${s.title}. ${s.setting}`:cast[0].scenario);
+  const extra=[ran.extra,ran.loreRecent].filter(Boolean).join('\n\n');
+  try{if(ran.dispose)ran.dispose()}catch{}
+  return rzPlanTurn(ch,{cast,who:only?[only]:cast,scenario,rels:G.rels,extra,maxSp:only?1:Math.min(G.max,cast.length),signal});
+}
+const dockBar=ch=>{
+  const m=rzMode(ch),chip=rzConfigured()?`<button class="btn sm${m==='off'?'':' p'}" data-a="rztoggle" style="margin-left:auto">Reasoner: ${m==='off'?(ch.rz==='off'?'off (story)':'off'):m}</button>`:'';
+  return isGroup(ch)?gBar(ch,chip):(chip?`<div class="gbar">${chip}</div>`:'');
+};
+function rzSettingsHtml(){
+  const sel=(id,l,o,v)=>SEL(id,l,o,v),on=rzConfigured()&&cfg.rzMode&&cfg.rzMode!=='off';
+  return `<details class="ai" style="margin-top:14px"${on?' open':''}><summary style="cursor:pointer;font-weight:600;font-family:var(--head);color:var(--purple)">Reasoner (optional)</summary><div style="margin-top:10px">
+   <p class="hint">A stronger cloud model that plans each turn, so a small local writer only has to write it well. Off by default. Everything works the same when it is off, unset or unreachable.</p>
+   ${sel('s-rzmode','Mode',[['off','Off'],['plan','Plan: the reasoner plans, your writer writes'],['write','Write: the reasoner writes the reply']],cfg.rzMode||'off')}
+   <label class="f">Provider<select id="s-rzpreset" onchange="const p=CLOUD_PRESETS.find(x=>x.id===this.value);if(p&&p.url)$('#s-rzurl').value=p.url">${CLOUD_PRESETS.map(p=>`<option value="${p.id}"${(cfg.rzUrl||'').includes(p.url.split('/')[2]||'___')?' selected':''}>${p.label}</option>`).join('')}</select></label>
+   ${F('s-rzurl','API base URL',cfg.rzUrl||'https://openrouter.ai/api/v1')}${F('s-rzkey','API key',cfg.rzKey||'')}${F('s-rzmodel','Model id',cfg.rzModel||'')}
+   ${sel('s-rzctx','What it reads',[['recent','Recent messages (cheaper, faster)'],['full','Whole conversation (up to about 6000 tokens)']],cfg.rzCtx||'recent')}
+   ${sel('s-rzbeats','Beats per plan',[['few','Few (about 3)'],['normal','Normal (about 5)'],['rich','Rich (about 8)']],cfg.rzBeats||'normal')}
+   ${slider('s-rzlen','o-rzlen','Reply length while active (tokens)',cfg.rzLen||700,300,1500,50)}
+   <div class="sec">Beat gradient emphasis</div><p class="hint">Each beat drifts along ambient → character → story → lore. These set the overall mix.</p>
+   ${slider('s-rzamb','o-rzamb','Ambient',cfg.rzAmb??4,0,10,1)}${slider('s-rzchr','o-rzchr','Character',cfg.rzChr??8,0,10,1)}${slider('s-rzsto','o-rzsto','Story',cfg.rzSto??6,0,10,1)}${slider('s-rzlor','o-rzlor','Lore',cfg.rzLor??3,0,10,1)}
+   <label class="ck"><input type="checkbox" id="s-rzdir"${cfg.rzDirect!==false?' checked':''}> In group chats, the reasoner chooses who speaks</label>
+   <div class="row"><button class="btn sm" data-a="rztest">Test reasoner</button><span id="rz-tst" class="hint" style="margin:0"></span></div>
+   <p class="hint" style="margin-top:8px"><b>Privacy:</b> while this is on, the story so far, character cards and active lore are sent to the provider above. Turn it off here, with the Reasoner chip above the message box, or per story in the Scene sheet.</p>
+  </div></details>`;
+}
+function rzSettingsRead(){
+  if(!$('#s-rzmode'))return;
+  cfg.rzMode=$('#s-rzmode').value;if(cfg.rzMode!=='off')cfg.rzLast=cfg.rzMode;
+  cfg.rzUrl=$('#s-rzurl').value.trim()||cfg.rzUrl;cfg.rzKey=$('#s-rzkey').value.trim();cfg.rzModel=$('#s-rzmodel').value.trim();
+  cfg.rzCtx=$('#s-rzctx').value;cfg.rzBeats=$('#s-rzbeats').value;cfg.rzLen=+$('#s-rzlen').value||700;
+  cfg.rzAmb=+$('#s-rzamb').value;cfg.rzChr=+$('#s-rzchr').value;cfg.rzSto=+$('#s-rzsto').value;cfg.rzLor=+$('#s-rzlor').value;
+  cfg.rzDirect=!!$('#s-rzdir').checked;
+}
+
+
+/* ── Rolling story memory ───────────────────────────────────────────────────────────────────────────
+   When the chat outgrows the history budget, the oldest turns are folded into ch.mem instead of silently dropped:
+     ch.mem = {text, keep:[{t,s,i}], upto, sig, n}
+   text  = rolling summary (updated, not appended, so it stays small)
+   keep  = the user's own lines/actions kept WORD FOR WORD. The summarizer only picks ids ([u12]) of the user's sentences,
+           actions (*...*) and speech ("..."); the app copies the exact text, so nothing can be paraphrased or invented.
+           If the model picks none, a rule-based scorer (promises, secrets, threats, deals, lasting actions) fills in.
+   upto  = how many leading messages are covered; the prompt then starts at that message.
+   Folding is chunked (small models), happens before the reply, and any failure just falls back to plain trimming.
+   Who summarizes: the Reasoner if it is on for the story, otherwise the main writer. */
+let memWarnT=0;
+const memAllowed=ch=>!!ch&&ch.id!=='muse'&&cfg.memOn!==false&&ch.memMode!=='off';
+const memWarn=m=>{if(Date.now()-memWarnT>30000){memWarnT=Date.now();toast('Could not update the story memory ('+m+'). Older turns are being trimmed instead.')}};
+const memSig=m=>m?`${m.role}|${(m.content||'').length}|${(m.content||'').slice(0,30)}`:'';
+// a rewind or deletion can leave a stale summary; drop it when it no longer lines up with the chat
+function memValidate(ch){
+  const m=ch.mem;if(!m)return;
+  if(m.upto>0&&(m.upto>ch.msgs.length-1||(m.sig&&memSig(ch.msgs[m.upto-1])!==m.sig)))ch.mem=null;
+}
+const memFrom=ch=>(memAllowed(ch)&&ch.mem&&(memValidate(ch),ch.mem)&&ch.mem.upto)||0;
+function memBlock(ch){
+  if(!memAllowed(ch))return'';memValidate(ch);
+  const m=ch.mem;if(!m||!(m.text||(m.keep&&m.keep.length)||(m.threads&&m.threads.length)||(m.rels&&m.rels.length)||(m.knowledge&&m.knowledge.length)))return'';
+  const parts=[`[Story memory: what happened earlier, summarized]\n${m.text||''}`.trim()];
+  if(m.threads&&m.threads.length) parts.push(`[Active threads]\n${m.threads.map(r=>`- ${r.thread}${r.status?' ('+r.status+')':''}${r.stakes?': '+r.stakes:''}`).join('\n')}`);
+  if(m.rels&&m.rels.length) parts.push(`[Relationships]\n${m.rels.map(r=>`- ${r.who} → ${r.toward}: ${r.stance}${r.note?' — '+r.note:''}`).join('\n')}`);
+  if(m.knowledge&&m.knowledge.length) parts.push(`[Who knows what]\n${m.knowledge.map(r=>`- ${r.fact} (known by: ${r.known_by})`).join('\n')}`);
+  if(m.keep&&m.keep.length) parts.push(`[Kept lines, word for word]\n${[...m.keep].sort((a,b)=>(a.i||0)-(b.i||0)).map(k=>'- '+(k.who?k.who+': ':'')+k.t).join('\n')}`);
+  // Episode recall: prefer episodes that match current location / recent keywords, else last 2
+  if(m.episodes&&m.episodes.length){
+    const q=(loreSpatialContext(ch)+' '+(ch.msgs||[]).filter(x=>x.content).slice(-2).map(x=>x.content).join(' ')).toLowerCase();
+    const scored=m.episodes.map(e=>{
+      const t=((e.loc||'')+' '+(e.gist||'')+' '+(e.speakers||[]).join(' ')).toLowerCase();
+      let s=0; for(const w of q.split(/\W+/)) if(w.length>3&&t.includes(w)) s++;
+      return {e,s};
+    }).sort((a,b)=>b.s-a.s||((b.e.n||0)-(a.e.n||0)));
+    const eps=(scored[0]&&scored[0].s>0?scored.slice(0,2):m.episodes.slice(-2)).map(x=>x.e||x);
+    parts.push(`[Earlier scenes]\n${eps.map(e=>`- ${e.loc?e.loc+': ':''}${e.gist}`).join('\n')}`);
+  }
+  return parts.filter(Boolean).join('\n\n');
+}
+// split a message into pickable units: *actions*, "speech", and plain sentences
+function memUnits(t){
+  const out=[],re=/\*[^*\n]{2,}\*|"[^"\n]{2,}"|\u201c[^\u201d\n]{2,}\u201d|[^*"\u201c\u201d\n]+/g;let m;
+  while(m=re.exec(String(t||''))){
+    const seg=m[0].trim();if(seg.length<3)continue;
+    if(/^[*"\u201c]/.test(seg))out.push(seg);
+    else seg.split(/(?<=[.!?\u2026])\s+/).forEach(s=>{s=s.trim();if(s.length>=3)out.push(s)});
+  }
+  return out;
+}
+// how worth keeping is a line? (used as a tiebreak, and as the fallback when the model picks nothing)
+function memScore(t){
+  let s=0;
+  if(/\b(i\s+(promise|swear|vow|will|won'?t|refuse|accept|agree|never|always|owe)|i'?m\s+(going|gonna)\s+to|you\s+(must|have\s+to)|don'?t\s+you\s+dare)\b/i.test(t))s+=3;
+  if(/\b(my\s+name\s+is|call\s+me|secret|the\s+truth|confess|between\s+us|i\s+lied|i\s+love\s+you|i\s+hate\s+you|i\s+know\s+what\s+you)\b/i.test(t))s+=3;
+  if(/\b(kill|stab|shoot|burn|steal|betray|pay|owe|gold|coins?|deal|bargain|trade|sell|buy|marry|leave|run)\b/i.test(t))s+=2;
+  if(/^\*.*\b(take|takes|grab|grabs|hand|hands|draw|draws|cast|casts|open|opens|break|breaks|lock|locks|give|gives|throw|throws|kiss|kisses|strike|strikes|sign|signs|swear|swears)\b/i.test(t))s+=2;
+  if(t.length>=20&&t.length<=220)s+=1;
+  return s;
+}
+function memParseTable(block,cols){
+  const rows=[];
+  for(const line of String(block||'').split(/\n+/)){
+    const t=line.replace(/^[-*•]\s*/,'').trim(); if(!t||/^none\b/i.test(t)) continue;
+    const cells=t.split(/\s*\|\s*/).map(x=>x.trim());
+    if(cells.length<2) continue;
+    const row={}; cols.forEach((c,i)=>row[c]=cells[i]||'');
+    if(Object.values(row).some(v=>v)) rows.push(row);
+  }
+  return rows.slice(0,12);
+}
+function memParse(out,units){
+  const t=String(out||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
+  const sm=t.match(/SUMMARY\s*[:\uff1a]\s*([\s\S]*?)(?:\n\s*[*#]*\s*(?:KEEP|THREADS|RELS|KNOWLEDGE)\b|$)/i);
+  const summary=(sm?sm[1]:t.replace(/\n?\s*[*#]*\s*(?:KEEP|THREADS|RELS|KNOWLEDGE)\b[\s\S]*$/i,'')).replace(/\*\*/g,'').replace(/^[\s:*-]+/,'').trim();
+  const section=(name)=>{const m=t.match(new RegExp(name+'\\s*\\**\\s*[:\\uff1a]\\s*([\\s\\S]*?)(?:\\n\\s*[*#]*\\s*(?:KEEP|THREADS|RELS|KNOWLEDGE)\\b|$)','i'));return m?m[1].trim():''};
+  const keepBlock=section('KEEP');
+  const ids=keepBlock?[...keepBlock.matchAll(/\b[uc]\d+\b/gi)].map(x=>x[0].toLowerCase()).filter(id=>units[id]):[];
+  return{
+    summary,
+    ids:[...new Set(ids)],
+    threads:memParseTable(section('THREADS'),['thread','status','stakes']),
+    rels:memParseTable(section('RELS'),['who','toward','stance','note']),
+    knowledge:memParseTable(section('KNOWLEDGE'),['fact','known_by'])
+  };
+}
+const memSys=(W,K)=>`You maintain the long-term memory of a roleplay. You get the current memory (possibly empty) and a batch of older turns. Update the memory.
+
+Reply in exactly this format and nothing else:
+SUMMARY: the updated memory as plain prose in past tense, third person, at most ${W} words. Merge the old memory with the new turns. Keep: where everyone is, what happened in order, decisions and promises, how relationships changed, secrets and who knows them, goals, unresolved threads, important objects. Drop trivia and repeated detail. Use character names, never "the user".
+THREADS: one line per active mystery/debt/ticking clock as: thread | status | stakes. At most 6. Write "THREADS: none" if none.
+RELS: evolving attitudes as: who | toward | stance | note. Include character-to-character and toward ${cfg.user}. At most 8. Write "RELS: none" if none new.
+KNOWLEDGE: secrets/facts as: fact | known_by (comma-separated names). At most 8. Write "KNOWLEDGE: none" if none new.
+KEEP: ids of lines (u12 for ${cfg.user}, c3 for a character) worth remembering word for word: promises, oaths, threats, orders, secrets told, names given, deals, wounds, items handed over. At most ${K} ids, from the NEW turns only. Write "KEEP: none" if nothing qualifies.`;
+async function memCall(ch,msgs,o){
+  if(rzMode(ch)!=='off')return rzCall(msgs,{signal:o.signal,max:o.max,temp:0.3});
+  return llm(msgs,{signal:o.signal,t:0.3,m:o.max});
+}
+// fold messages M[a..b) into ch.mem
+async function memFoldChunk(ch,M,a,b,signal){
+  const W=+cfg.memWords||260,K=8,units={};let un=0,cn=0;const lines=[];
+  for(let i=a;i<b;i++){
+    const m=M[i];if(!m.content)continue;const who=gName(ch,m);
+    const us=memUnits(m.content);
+    if(m.role==='user'){
+      lines.push(`${who}: `+(us.length?us.map(u=>{const id='u'+(++un);units[id]={text:u,i,who};return `[${id}] ${u}`}).join(' '):m.content));
+    }else if(!m.narrator){
+      // Index high-value NPC units too (promises, threats, secrets, lasting actions)
+      const tagged=us.filter(u=>memScore(u)>=2).slice(0,4);
+      if(tagged.length){
+        lines.push(`${who}: `+us.map(u=>{
+          if(tagged.includes(u)){const id='c'+(++cn);units[id]={text:u,i,who};return `[${id}] ${u}`}
+          return u;
+        }).join(' '));
+      }else lines.push(`${who}: ${m.content.slice(0,1200)}`);
+    }else lines.push(`${who}: ${m.content.slice(0,800)}`);
+  }
+  if(!lines.length)return;
+  const old=ch.mem||{text:'',keep:[],threads:[],rels:[],knowledge:[],episodes:[]};
+  const prevStruct=[
+    old.threads&&old.threads.length?`[Current threads]\n${old.threads.map(r=>`${r.thread} | ${r.status||''} | ${r.stakes||''}`).join('\n')}`:'',
+    old.rels&&old.rels.length?`[Current rels]\n${old.rels.map(r=>`${r.who} | ${r.toward} | ${r.stance||''} | ${r.note||''}`).join('\n')}`:'',
+    old.knowledge&&old.knowledge.length?`[Current knowledge]\n${old.knowledge.map(r=>`${r.fact} | ${r.known_by}`).join('\n')}`:''
+  ].filter(Boolean).join('\n\n');
+  const user=`[Current memory]\n${old.text||'(empty)'}\n\n[Already kept word for word]\n${(old.keep||[]).map(k=>'- '+(k.who?k.who+': ':'')+k.t).join('\n')||'(none)'}${prevStruct?'\n\n'+prevStruct:''}\n\n[New turns to fold in]\n${lines.join('\n')}`;
+  const out=await memCall(ch,[{role:'system',content:memSys(W,K)},{role:'user',content:user}],{signal,max:Math.round(W*1.7)+280});
+  const pr=memParse(out,units);
+  if(!pr.summary||pr.summary.length<20)throw Error('empty summary');
+  let picks=pr.ids.map(id=>({t:units[id].text,s:5+memScore(units[id].text),i:units[id].i,who:units[id].who||''}));
+  if(!picks.length){
+    picks=Object.values(units).map(u=>({t:u.text,s:memScore(u.text),i:u.i,who:u.who||''})).filter(x=>x.s>=4).sort((x,y)=>y.s-x.s).slice(0,4);
+  }
+  picks=picks.filter(x=>x.t.length<=300);
+  const seen=new Set(),keep=[...(old.keep||[]),...picks].filter(k=>{const key=((k.who||'')+'|'+k.t).toLowerCase();if(seen.has(key))return false;seen.add(key);return true});
+  keep.sort((x,y)=>(y.s-x.s)||((y.i||0)-(x.i||0)));
+  const kept=keep.slice(0,24);
+  let text=pr.summary;if(text.length>2800){const cut=text.slice(0,2800),p=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('! '),cut.lastIndexOf('? '));text=p>1200?cut.slice(0,p+1):cut}
+  // Merge structured tables: new rows win on key collision; cap sizes
+  const mergeRows=(oldR,newR,keyFn,max)=>{
+    const map=new Map();
+    for(const r of (oldR||[])) map.set(keyFn(r),r);
+    for(const r of (newR||[])) map.set(keyFn(r),r);
+    return [...map.values()].slice(0,max);
+  };
+  const threads=mergeRows(old.threads,pr.threads,r=>(r.thread||'').toLowerCase(),8);
+  const rels=mergeRows(old.rels,pr.rels,r=>((r.who||'')+'→'+(r.toward||'')).toLowerCase(),10);
+  const knowledge=mergeRows(old.knowledge,pr.knowledge,r=>(r.fact||'').toLowerCase(),10);
+  // Lightweight episode card for this fold (location + speakers + 2-sentence gist)
+  const loc=(ch.spatial&&ch.spatial.location)||'';
+  const speakers=[...new Set(M.slice(a,b).map(m=>gName(ch,m)).filter(Boolean))].slice(0,6);
+  const episode={n:(old.n||0)+1,loc,speakers,gist:text.split(/(?<=[.!?])\s+/).slice(0,2).join(' ').slice(0,280),t:Date.now(),chatId:ch.id};
+  const episodes=[...(old.episodes||[]),episode].slice(-12);
+  ch.mem={text,keep:kept,threads,rels,knowledge,episodes,upto:b,sig:memSig(M[b-1]),n:(old.n||0)+1};
+  // Background-embed episode for vector recall (non-blocking)
+  if(cfg.embed){
+    const epText=memEpisodeText(episode);
+    try{embBackground([epText])}catch{}
+  }
+}
+function memEpisodeText(e){
+  return [e.loc, (e.speakers||[]).join(', '), e.gist].filter(Boolean).join(' · ');
+}
+// Vector episode recall via local embeddings (9182). Falls back to empty when embed is off/unavailable.
+async function memEpisodeVectorHits(ch, query, k=2){
+  const eps=(ch.mem&&ch.mem.episodes)||[];
+  if(!cfg.embed||eps.length<2||!(query||'').trim()) return [];
+  try{
+    await embLoad();
+    const qv=await embVec(String(query).slice(0,800));
+    if(!qv) return [];
+    const scored=[];
+    for(const e of eps){
+      const t=memEpisodeText(e);
+      const v=await embVec(t);
+      if(v) scored.push({e,s:cosine(qv,v)});
+    }
+    return scored.sort((a,b)=>b.s-a.s).filter(x=>x.s>=0.22).slice(0,k).map(x=>x.e);
+  }catch(err){console.warn('ep vector',err);return []}
+}
+// fold the oldest turns until the recent window is back to ~55% of the budget. force = "summarize now" from the Scene sheet.
+async function memFold(ch,o={}){
+  const last=ch.msgs.length-((ch.msgs.at(-1)&&ch.msgs.at(-1).role==='assistant'&&!ch.msgs.at(-1).content)?1:0),M=ch.msgs.slice(0,last);
+  const upto=ch.mem?ch.mem.upto:0,keepTail=o.force?6:4,target=o.force?0:Math.round((o.budget||2750)*0.55);
+  let e=M.length,acc=0;
+  while(e>upto&&acc<target){e--;acc+=M[e].content?estTok(M[e].content)+6:0}
+  e=Math.min(e,M.length-keepTail);
+  while(e<M.length&&M[e]&&M[e].role!=='user')e++;
+  if(e>M.length-keepTail){e=M.length-keepTail;while(e>upto&&M[e]&&M[e].role!=='user')e--}
+  if(e-upto<4)return false;
+  let a=upto,loops=0;
+  while(a<e&&loops<(o.force?6:3)){
+    let b=a,t=0;while(b<e&&(t<1400||b-a<2)){t+=M[b].content?estTok(M[b].content)+6:0;b++}
+    await memFoldChunk(ch,M,a,b,o.signal||(ctrl&&ctrl.signal));a=b;loops++;
+  }
+  save();return true;
+}
+// called while building a prompt: folds if history exceeds `budget`, returns the memory block to put in the system prompt
+async function memEnsure(ch,budget){
+  if(!memAllowed(ch))return'';
+  memValidate(ch);
+  const M=ch.msgs.slice(0,-1),upto=ch.mem?ch.mem.upto:0;
+  const tok=M.slice(upto).reduce((n,m)=>n+(m.content?estTok(m.content)+6:0),0);
+  if(tok>budget&&M.length-upto>=8){
+    if(live)live.innerHTML='<span class="think">Updating story memory…</span>';
+    try{await memFold(ch,{budget})}catch(e){if(e&&e.name==='AbortError')throw e;memWarn(e&&e.message||'error')}
+  }
+  let block=memBlock(ch);
+  // Optional vector episode RAG (on top of keyword episode selection inside memBlock)
+  if(cfg.embed&&ch.mem&&ch.mem.episodes&&ch.mem.episodes.length>=2){
+    try{
+      const q=[loreSpatialContext(ch),M.slice(-3).map(m=>m.content).join(' ')].filter(Boolean).join(' ').slice(0,800);
+      const hits=await memEpisodeVectorHits(ch,q,2);
+      if(hits.length){
+        const already=block.includes('[Earlier scenes]');
+        const lines=hits.map(e=>`- ${e.loc?e.loc+': ':''}${e.gist}`).join('\n');
+        if(!already) block+=(block?'\n\n':'')+`[Earlier scenes]\n${lines}`;
+        else{
+          // Prefer vector hits when both exist: replace the keyword section
+          block=block.replace(/\[Earlier scenes\][\s\S]*?(?=\n\n\[|$)/,`[Earlier scenes]\n${lines}\n`);
+        }
+      }
+    }catch(e){console.warn('ep recall',e)}
+  }
+  return block;
+}
+function memMark(ch,v){
+  if(!ch||ch.id==='muse'||!memAllowed(ch)||!ch.mem||!ch.mem.upto)return;
+  const k=[...v.querySelectorAll('.msgs > .m')][ch.mem.upto];if(!k)return;
+  const d=document.createElement('div');d.className='hint';d.style.cssText='text-align:center;margin:6px 0';
+  d.textContent='Earlier turns are kept in the story memory (Scene → Story memory)';k.parentNode.insertBefore(d,k);
+}
+function memSceneHtml(ch){
+  const m=ch.mem,st=m&&m.upto?`Covers the first ${m.upto} messages.`:(m?'A manual note (no turns folded yet).':'Nothing summarized yet. It starts on its own when the chat outgrows its memory.');
+  const packRows=(rows,cols)=> (rows||[]).map(r=>cols.map(c=>r[c]||'').join(' | ')).join('\n');
+  return `<div class="sec" style="margin-top:14px">Story memory</div><p class="hint">${st}</p>`
+   +SEL('c-mem','Rolling memory for this story',[['','Follow Settings'],['off','Off for this story']],ch.memMode||'')
+   +F('c-memt','Summary of earlier turns (editable)',m?m.text:'',1)
+   +F('c-memk','Kept lines word for word (Name: text, one per line)',m&&m.keep?[...m.keep].sort((a,b)=>(a.i||0)-(b.i||0)).map(k=>(k.who?k.who+': ':'')+k.t).join('\n'):'',1)
+   +F('c-memth','Active threads (thread | status | stakes)',packRows(m&&m.threads,['thread','status','stakes']),1)
+   +F('c-memre','Relationships (who | toward | stance | note)',packRows(m&&m.rels,['who','toward','stance','note']),1)
+   +F('c-memkn','Knowledge (fact | known_by)',packRows(m&&m.knowledge,['fact','known_by']),1)
+   +`<div class="row" style="margin-bottom:6px;flex-wrap:wrap"><button class="btn sm" data-a="memnow">Summarize now</button><button class="btn sm" data-a="newscene" title="Fold current scene into memory, clear transient spatial state, start a fresh beat">New Scene</button><button class="btn sm r" data-a="memclear">Clear memory</button></div><p class="hint">Edit freely: your changes are used from the next reply. “Summarize now” folds older turns. “New Scene” folds everything, clears transient posture/distance, and inserts a scene-break marker.</p>`;
+}
+function memSceneRead(ch){
+  if(!$('#c-memt'))return;
+  const txt=$('#c-memt').value.trim();
+  const keepLines=$('#c-memk').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  const old=ch.mem||{upto:0,keep:[],threads:[],rels:[],knowledge:[]};
+  const om=new Map((old.keep||[]).map(k=>[((k.who||'')+'|'+k.t).toLowerCase(),k]));
+  const keep=keepLines.map(line=>{
+    const m=line.match(/^([^:]{1,40}):\s*(.+)$/);
+    if(m){const who=m[1].trim(),t=m[2].trim();return om.get((who+'|'+t).toLowerCase())||{t,who,s:5,i:0}}
+    return om.get(('|'+line).toLowerCase())||{t:line,s:5,i:0};
+  });
+  const parseEd=(id,cols)=>memParseTable(($('#'+id)&&$('#'+id).value)||'',cols);
+  ch.mem=(txt||keep.length||(old.threads&&old.threads.length)||(old.rels&&old.rels.length)||(old.knowledge&&old.knowledge.length))
+    ?{...old,text:txt,keep,threads:parseEd('c-memth',['thread','status','stakes']),rels:parseEd('c-memre',['who','toward','stance','note']),knowledge:parseEd('c-memkn',['fact','known_by']),upto:old.upto||0}
+    :null;
+  ch.memMode=$('#c-mem').value;
+}
+async function newScene(ch){
+  if(busy)return;
+  try{
+    setBusy(true);
+    if(live)live.innerHTML='<span class="think">Folding scene into memory…</span>';
+    try{await memFold(ch,{force:true,signal:ctrl&&ctrl.signal})}catch(e){if(e&&e.name==='AbortError')throw e;console.warn('newScene fold',e)}
+    // Clear transient spatial fields; keep location as a starting point the user can edit
+    if(ch.spatial){
+      const sp=spClone(ch.spatial)||spNew();
+      sp.distance='';sp.tension='';
+      for(const a of Object.values(sp.actors||{})){
+        if(!a)continue;
+        a.posture='';a.contact='';a.near='';
+        // keep holding / clothing / markers / zone — those often persist across a soft time-skip
+      }
+      ch.spatial=sp;
+    }
+    ch.msgs.push({role:'assistant',content:'— — —\n*Scene break.*\n— — —',cid:null,narrator:1,sceneBreak:1});
+    ch.t=Date.now();
+    save();render();
+    toast('Scene folded. Set the new location/time in Scene if needed.');
+  }catch(e){if(e.name!=='AbortError')toast('New Scene failed: '+(e.message||'error'))}
+  finally{setBusy(false)}
+}
+
 // ── Script help + lorebook creator ──────────────────────────────────────
 const SNIPS=[{"id": "plain", "title": "Plain beat (no code)", "note": "No //js line, so it is simply text the model can follow.", "code": "Szop never admits he took anything. If pressed, he changes the subject to food and offers the user a very suspicious snack."}, {"id": "counter", "title": "Turn counter and first meeting", "note": "The seen check stops the counter ticking twice when you regenerate a reply.", "code": "//js\nif (state.seen !== context.chat.turn) {\n  state.seen = context.chat.turn;\n  state.turns = (state.turns || 0) + 1;\n}\nif (!state.met) {\n  state.met = true;\n  context.inject(\"This is the first time you meet the user. Be a little cautious.\");\n}\nif (state.turns === 10) context.toast(\"Ten exchanges already...\");"}, {"id": "weather", "title": "Weather that changes every few turns", "note": "weighted() picks by weight. status() shows a line in the app.", "code": "//js\nif (!state.weather || (context.chat.turn % 6 === 0 && state.wxTurn !== context.chat.turn)) {\n  state.wxTurn = context.chat.turn;\n  state.weather = context.weighted([\n    { w: 5, v: \"a light drizzle\" },\n    { w: 3, v: \"clear and windy\" },\n    { w: 1, v: \"a sudden thunderstorm\" }\n  ]);\n}\ncontext.inject(\"Weather right now: \" + state.weather + \". Mention it only when it matters.\");\ncontext.status(\"Weather: \" + state.weather);"}, {"id": "affinity", "title": "Relationship meter driven by keywords", "note": "Edit the word lists. The model only sees the tone line you inject.", "code": "//js\nconst msg = context.chat.last_message.toLowerCase();\nif (state.aff === undefined) state.aff = 0;\nif (state.affSeen !== context.chat.turn) {\n  state.affSeen = context.chat.turn;\n  if (/\\b(thanks|thank you|please|sorry)\\b/.test(msg)) state.aff += 1;\n  if (/\\b(shut up|stupid|hate you)\\b/.test(msg)) state.aff -= 2;\n  state.aff = Math.max(-5, Math.min(10, state.aff));\n}\nlet tone = \"neutral and guarded\";\nif (state.aff >= 6) tone = \"warm, teasing and openly fond\";\nelse if (state.aff >= 2) tone = \"friendly but still testing the user\";\nelse if (state.aff <= -2) tone = \"cold, curt and suspicious\";\ncontext.inject(\"Current attitude toward the user: \" + tone + \".\");\ncontext.status(\"Affinity \" + state.aff);"}, {"id": "inventory", "title": "Simple inventory from what the user says", "note": "Matches phrases like \"pick up the lantern\" and \"drop the lantern\". Rough by design.", "code": "//js\nstate.items = state.items || [];\nconst msg = context.chat.last_message;\nconst word = \"([a-z']+(?: [a-z']+)?)\";\nconst clean = x => x.toLowerCase().replace(/ (and|then|but|to|on|in|so)$/, \"\");\nconst take = msg.match(new RegExp(\"\\\\b(?:pick up|take|grab|pocket) (?:the |a |an )?\" + word, \"i\"));\nconst drop = msg.match(new RegExp(\"\\\\b(?:drop|toss|discard) (?:the |a |an |my )?\" + word, \"i\"));\nif (take && !state.items.includes(clean(take[1]))) state.items.push(clean(take[1]));\nif (drop) state.items = state.items.filter(x => x !== clean(drop[1]));\nif (state.items.length) context.inject(\"The user is carrying: \" + state.items.join(\", \") + \".\");"}, {"id": "dice", "title": "Dice on request", "note": "Triggers on \"roll 2d6\" or \"roll d20\" in the user message.", "code": "//js\nconst m = context.chat.last_message.match(/\\broll (\\d*)d(\\d+)\\b/i);\nif (m) {\n  const n = Math.min(+m[1] || 1, 10);\n  const sides = Math.min(+m[2], 100);\n  const total = context.roll(n, sides);\n  context.inject(\"The user rolled \" + n + \"d\" + sides + \" and got \" + total + \". Narrate the outcome honestly.\");\n}"}, {"id": "secret", "title": "Hidden secret revealed later", "note": "private is never shown to the model. Only the inject line is.", "code": "//js\nif (!context.private.secret) context.private.secret = \"the lantern is cursed\";\nif (state.seen !== context.chat.turn) {\n  state.seen = context.chat.turn;\n  state.turns = (state.turns || 0) + 1;\n}\nif (state.turns >= 8 && !state.revealed) {\n  state.revealed = true;\n  context.inject(\"Nervously let slip that \" + context.private.secret + \". Do not explain further.\");\n}"}, {"id": "event", "title": "Scheduled event", "note": "schedule(n, text): n counts messages (yours and the replies), so 4 is about two exchanges.", "code": "//js\nif (!state.siren) {\n  state.siren = true;\n  context.schedule(4, \"A distant siren starts wailing. The mood shifts and everyone glances toward the sound.\");\n}"}, {"id": "tense", "title": "Short, urgent replies during action", "note": "next.temp and next.max_tokens only apply to this one reply.", "code": "//js\nif (/\\b(fight|attack|run|duck|help!)/i.test(context.chat.last_message)) {\n  context.next.temp = 0.7;\n  context.next.max_tokens = 200;\n  context.inject(\"Keep this reply short, tense and urgent.\");\n}"}, {"id": "cleanup", "title": "Clean up the reply", "note": "onReply gets the finished text and must return the new text.", "code": "//js\ncontext.onReply = (text) =>\n  text.replace(/\\bcertainly\\b/gi, \"yeah\").replace(/\\s+\\u2014\\s+/g, \", \").trim();"}, {"id": "semantic", "title": "Search your lore by meaning", "note": "Needs Settings > Semantic lore. Hits have .text, .source and .score (not .content).", "code": "//js\nconst hits = await context.searchLore(context.chat.last_message, 3);\nfor (const h of hits) {\n  if (h.score > 0.3) context.inject(h.text);\n}"}];
-const FAQ=[{"id": "start", "t": "Getting started", "q": [{"q": "What is Szop, and does anything leave my phone?", "a": "<p>Szop is a local-first roleplay chat app. It runs a GGUF model on your device with llama.cpp, so characters, chats and lore stay on the phone. The only time text leaves the device is if you turn on <b>Cloud Writer</b> in Settings (OpenRouter, Groq, OpenAI-compatible).</p>"}, {"q": "How do I load a model?", "a": "<p>Settings (gear icon) → <b>Choose / change model</b> → pick a <code>.gguf</code>. The file is not copied; Szop keeps a read grant to it where it is. Recently used models show up as one-tap buttons. Changing Context size, Threads or Flash attention restarts the model server.</p>"}, {"q": "How do I start a story?", "a": "<p>Characters tab → <b>Chat</b> on a character → optionally pick a Scenario and a Pack → <b>Begin</b>. Your stories are listed in the Stories tab; tap one to continue.</p>"}, {"q": "What do the four tabs do?", "a": "<ul><li><b>Stories</b>: your chats.</li><li><b>Characters</b>: character cards.</li><li><b>Library</b>: scenarios, prompts, scripts, packs, lorebooks, style rules, insights, documents and this FAQ.</li><li><b>Muse</b>: a brainstorm partner that drafts things you can save into the other tabs.</li></ul>"}, {"q": "What are {{char}} and {{user}}?", "a": "<p>Placeholders filled in when you chat. <code>{{char}}</code> becomes the character's name and <code>{{user}}</code> becomes your name (Settings → Your name). Use them anywhere in cards, scenarios and prompts.</p>"}, {"q": "What can I do to a message?", "a": "<p>Copy, edit (pencil), regenerate (the last reply only), rewind (on your own message: removes that message and everything after it) and 👍 / 👎 to rate a reply. The scene button at the top right of a story opens the Scene sheet.</p>"}, {"q": "Where is my data kept, and how do I back it up?", "a": "<p>In the app's own storage on the phone. Settings → <b>Export backup</b> saves characters, library, chats, documents and Muse (your API key is left out). <b>Import backup</b> restores one. If you see “Storage is full”, export a backup and delete old chats.</p>"}]}, {"id": "chars", "t": "Characters and scenarios", "q": [{"q": "What do the character fields mean?", "a": "<ul><li><b>Name</b> and <b>Tagline</b>: the tagline is the one-line summary shown in lists.</li><li><b>Persona</b>: personality, looks, voice and backstory.</li><li><b>Default scenario</b>: used when you don't pick a scenario.</li><li><b>First message</b>: the character's opening reply.</li><li><b>Example dialogue</b>: sample exchanges that teach the voice.</li><li><b>Lore and notes</b>: always sent to the model for this character.</li></ul>"}, {"q": "What is the fastest way to make a character?", "a": "<p>Characters → New character → type one line in <b>Draft with Szop</b>. Or open Muse and pick <b>Character</b>, brainstorm, then save the reply. You can also import a character card (.json) or turn a document into one (Library → Documents → Notes → Draft a character).</p>"}, {"q": "Can I import or export cards?", "a": "<p>Yes. <b>Import card</b> reads character-card JSON (description, personality, scenario, first message, example messages). Editing a character and tapping <b>Export</b> writes a card JSON you can share.</p>"}, {"q": "What is a scenario?", "a": "<p>Library → Scenarios holds a <b>Title</b>, a <b>Setting and premise</b> and an <b>Opening narration</b> that is shown before the first message. Pick one when you begin a story, or change it later in the Scene sheet.</p>"}, {"q": "What does the Scene sheet do?", "a": "<p>It lets you retitle the story, swap the scenario or pack, type custom scenario text (which overrides the scenario), add an author's note, and edit the tracked scene state.</p>"}, {"q": "What is an author's note?", "a": "<p>A short steering instruction added beside your newest message on every reply, for example “Keep the tone tense. Introduce a stranger at the door.” Clear it when you are done with it.</p>"}]}, {"id": "packs", "t": "Prompts and packs", "q": [{"q": "What is a prompt?", "a": "<p>Library → Prompts holds reusable writing instructions (tone, pacing, length, things to avoid). They are sent as “Additional guidance” in the system prompt. Instructions for every story live in Settings → Roleplay instructions instead.</p>"}, {"q": "What is a pack, and why do scripts and prompts need one?", "a": "<p>A pack bundles prompts and scripts. Pick the pack when you press Begin, or later in the Scene sheet. <b>Prompts and scripts only run when they are in the pack the story uses.</b> Lorebooks are different: any enabled lorebook can fire in any story.</p>"}]}, {"id": "scripts", "t": "Scripts", "q": [{"q": "What is a script?", "a": "<p>A script is a note or a tiny program that runs <b>before every reply</b>. Plain scripts are text the model can follow. JavaScript scripts can count turns, track items, roll dice, change the mood and tidy up replies.</p><p><b>Scripts only run when they are in a pack.</b> Library → Packs → tick the script, then pick that pack when you press Begin on a story.</p><p>To write code, make the very first line <code>//js</code> (or <code>/*js*/</code>). Anything else is plain text.</p>", "ex": ["plain"]}, {"q": "Do I have to write code?", "a": "<p>No. Three easier routes: the <b>Script builder</b> (Library → Scripts → Build with Szop, or Muse → Script mode) writes code for you in small tested patches; the examples below can be turned into scripts with one tap; and plain-text scripts need no code at all.</p>"}, {"q": "How does the Script builder work?", "a": "<p>It is made for small models, which fail when asked for a whole script. The app owns the structure and the model only writes one short patch at a time:</p><ol><li><b>Plan</b>: you describe the idea; the model lists 2 to 5 small patches and the saved variables.</li><li><b>Skeleton</b>: the app builds the empty script from the plan, so you can reorder, rename, add or remove patches before any code exists.</li><li><b>Patches</b>: <b>Write next patch</b> or <b>Write all</b>. Each patch uses a prompt made for its kind (track, inject, event, reply, style).</li><li><b>Checks</b>: every patch is cleaned, syntax-checked, linted against the real script API and test-run in the same sandbox real scripts use. Failures get up to two automatic repair attempts.</li><li><b>Test and save</b>: run the whole script on sample messages and see what the writer would be told, then <b>Save as script</b> to edit it in the normal editor.</li></ol><p>Each patch is wrapped in its own try block, so one broken patch never stops the others.</p>"}, {"q": "A patch says “needs attention”. What now?", "a": "<p>Open it. The red note says what failed (syntax error, an unknown <code>context.</code> function, a runtime error). You can edit the code by hand (it is re-checked as you change it), tap <b>Rewrite</b> to try again, or reword “What it does” first. A failed patch is commented out in the assembled script so the rest still runs.</p>"}, {"q": "What kinds of patch are there?", "a": "<ul><li><b>Track</b>: reads your message and updates saved state (counters, flags, lists).</li><li><b>Inject</b>: turns state into one short instruction for the writer.</li><li><b>Event</b>: random or scheduled happenings.</li><li><b>Reply</b>: cleans the finished reply.</li><li><b>Style</b>: changes temperature or reply length for one reply.</li></ul>"}, {"q": "How do I write a script by hand?", "a": "<p>Scripts run top to bottom, in the order they sit in your pack, and you can use <code>await</code> directly. They run in a background worker, so they cannot touch the page, and a script that computes for longer than about 1.5 seconds is stopped.</p><p><code>state</code>, <code>roll</code>, <code>pick</code>, <code>weighted</code>, <code>Math</code>, <code>Date</code> and <code>console</code> are also available as plain names.</p>", "ex": ["counter"]}, {"q": "How do scripts remember things?", "a": "<p>Neither <code>state</code> nor <code>private</code> is shown to the model on its own. Only text you pass to <code>context.inject()</code> reaches it. Values are saved as soon as your scripts finish, so <b>regenerating a reply runs your scripts again</b>. Compare against <code>context.chat.turn</code> as in the counter example to avoid double counting.</p>", "api": [["context.state", "Saved per chat and kept across restarts. Plain data only: numbers, text, lists, objects."], ["context.private", "Same, but meant for secrets and hidden bookkeeping you never print."], ["context.global", "Shared by every chat."]], "ex": ["secret"]}, {"q": "How can a script read the chat?", "a": "", "api": [["context.chat.last_message", "The message you just sent."], ["context.chat.turn", "Messages so far, yours and the replies, so one exchange adds 2. Also context.chat.message_count."], ["context.chat.last_messages", "The last 12 messages as {role, message}."], ["context.chat.history", "Every message, same shape."], ["context.chat.user_name", "Your display name."], ["context.chat.conversation_id", "Unique id of this chat."], ["context.character.name", "The character’s name. context.character.lore holds its lore text."]]}, {"q": "How does a script change the reply?", "a": "", "api": [["context.inject(text)", "Add text to the model’s notes for this reply."], ["context.toast(msg)", "Show a small popup."], ["context.status(msg)", "Set a status line. Pass null to clear it."], ["context.schedule(n, text)", "After n more messages, inject text. n counts messages, so 4 is about two exchanges. text can be a string or {text: \"...\"}."], ["context.next.temp / .max_tokens", "Override temperature or reply length for this one reply."], ["context.onReply = fn", "Receives the finished reply and returns the text to show."], ["context.character.personality / .scenario / .example_dialogs", "Read or overwrite for this reply only. The saved character is not changed, so set them again each turn."]], "ex": ["event", "tense", "cleanup"]}, {"q": "Can scripts roll dice or pick at random?", "a": "", "api": [["context.roll(n, sides)", "Total of n dice, e.g. roll(2, 6)."], ["context.pick(list)", "One random item."], ["context.weighted([{w, v}])", "Random item by weight."]], "ex": ["weather", "dice"]}, {"q": "How do I track a number or an inventory?", "a": "<p>These keep a number or a list in <code>state</code> and tell the model only what matters.</p>", "ex": ["affinity", "inventory"]}, {"q": "Can a script search lore by meaning?", "a": "<p>Needs Settings → Semantic lore. Hits look like <code>{text, source, keys, score}</code>. Use <code>h.text</code>, not <code>h.content</code>.</p>", "api": [["await context.embed(text)", "The embedding vector."], ["await context.similarity(a, b)", "Closeness of two texts, about 0 to 1."], ["await context.searchLore(query, count)", "Best matching lore entries and plain scripts."]], "ex": ["semantic"]}, {"q": "My script isn't working. What do I check?", "a": "<p>A broken script never breaks the chat. Its error text (<code>[Script error in NAME: ...]</code>) is added to the model’s notes for that turn and the other scripts still run. Check, in order: the script is in the pack you started the story with, the first line is exactly <code>//js</code>, and <code>context.</code> is spelled right. A script stopped by the time limit is skipped for that turn and you get a popup.</p>"}]}, {"id": "lore", "t": "Lorebooks", "q": [{"q": "What is a lorebook?", "a": "<p>A set of facts the story should only recall when they come up. Each entry has <b>keys</b> (words that wake it) and <b>content</b> (what gets added to the prompt). Because only matching entries are sent, you can keep a big world without filling a small model's context.</p>"}, {"q": "How do I make one?", "a": "<ul><li>Library → Lorebooks → <b>New lorebook</b> → describe the world or paste notes → <b>Draft entries</b>, or add entries by hand with <b>+ Entry</b>.</li><li>Muse → <b>Lorebook</b> mode, then save or add the reply to a lorebook.</li><li>Library → Documents → Notes → <b>Make lorebook</b>.</li></ul><p>Drafted entries are added to the list for review; nothing is saved until you press Save.</p>"}, {"q": "What do the basic entry fields do?", "a": "<ul><li><b>Title</b>: optional label for your own navigation; also the topic name shown to the model.</li><li><b>Keys</b>: comma-separated triggers.</li><li><b>Content</b>: the facts to inject. 1 to 3 sentences works best.</li><li><b>Always</b>: send every turn.</li><li><b>Enabled</b>: switch an entry off without deleting it.</li><li><b>Priority</b>: higher wins when more entries match than fit.</li></ul>"}, {"q": "How are keys matched?", "a": "<p>As plain, case-insensitive text inside your recent messages, so a stem like “lantern” also catches “lanterns”. Keys are split on commas, semicolons and new lines (older books also split on <code>|</code> and <code>/</code>). Keys shorter than 2 letters are ignored.</p><p><b>Regular expressions:</b> wrap a key in slashes, for example <code>/dr\\.? ?vale/i</code>. Regex keys cannot contain commas.</p>"}, {"q": "What are the advanced lorebook (book-level) settings?", "a": "<p>Open <b>Advanced lorebook settings</b> in the lorebook editor:</p><ul><li><b>Scan depth</b>: how many recent messages (yours and replies) are searched. 1 = your latest message only.</li><li><b>Max entries per turn</b> and <b>Token budget per turn</b>: caps for this book alone. 0 = no limit.</li><li><b>Case-sensitive keys</b> and <b>Whole words only</b>: defaults for every entry.</li><li><b>Recursive scanning</b>: text of entries that fired can wake other entries in this book, for up to 1 to 3 passes.</li><li><b>Insert lore</b>: in the system prompt (default) or next to your latest message, which the model weighs more heavily.</li><li><b>Semantic search</b>: follow the global setting or force keywords only, plus a strictness slider.</li></ul>"}, {"q": "What are the advanced entry settings?", "a": "<p>Open an entry, then <b>Advanced</b>:</p><ul><li><b>Secondary keys + rule</b>: the entry fires only if the main keys match <i>and</i> the rule holds (any / all must match, none may match, not all may match). Great for telling two meanings of a word apart.</li><li><b>Chance %</b>: probability of firing when triggered.</li><li><b>Sticky turns</b>: stays active for N more of your messages after firing, even without keys.</li><li><b>Cooldown turns</b>: after firing (and any sticky time), it can't fire again for N messages.</li><li><b>Delay turns</b>: does not fire until you have sent N messages.</li><li><b>Scan depth</b>: overrides the book value (0 = use the book).</li><li><b>Insert at</b>, <b>Case</b>, <b>Whole words</b>: override the book defaults.</li><li><b>Group</b>: among entries sharing a group name, only the highest priority fires.</li><li><b>Cannot wake other entries</b>: excludes it from recursion.</li></ul><p>Turns are counted in your messages. Regenerating a reply does not advance sticky or cooldown timers.</p>"}, {"q": "How many entries are sent, and in what order?", "a": "<p>Settings → <b>Lore hits to inject</b> (1 to 12) caps the total per turn, and <b>Lore token budget</b> caps their size. Entries are ordered by priority, then match strength. Per-book caps apply too. Always-entries compete for the same slots.</p>"}, {"q": "Where does lore appear in the prompt?", "a": "<p>As a compact “Lorebook — reference table”, either in the system prompt or beside your newest message (per book or entry setting). A character's own <b>Lore and notes</b> are separate and are always sent as “World notes”.</p>"}, {"q": "Can lore trigger on the character's replies?", "a": "<p>Yes: raise <b>Scan depth</b> above 1 and earlier messages (yours and replies) are searched too. Recursive scanning is a different feature: it searches the text of entries that already fired.</p>"}, {"q": "My entry never fires. What do I check?", "a": "<ol><li>Is the lorebook enabled (Library → Lorebooks shows on/off) and the entry <b>Enabled</b>?</li><li>Do the keys really appear in the scanned messages? Check Scan depth, Whole words and Case-sensitive.</li><li>Are secondary keys blocking it?</li><li>Is Chance below 100, or Delay, Cooldown or Group in play?</li><li>Did more entries match than fit (Lore hits, token budgets, max per book)? Raise its priority.</li><li>Is the content empty?</li></ol>"}, {"q": "Tips for small models", "a": "<p>Keep entries to 1 to 3 sentences, use specific keys, keep Always entries few, set a token budget, and use secondary keys or groups rather than many near-duplicate entries.</p>"}]}, {"id": "muse", "t": "Muse (brainstorm partner)", "q": [{"q": "What is Muse?", "a": "<p>A separate chat with Szop for brainstorming. It is not a story: it drafts material you save into Characters or the Library.</p>"}, {"q": "What are the modes?", "a": "<p>When you open a new Muse chat you pick what to brew: <b>Character</b>, <b>Scenario</b>, <b>Lorebook</b>, <b>Script</b>, <b>Prompt</b> or <b>Anything</b>. Each mode swaps in its own format instructions, so even a small model writes in a layout the app can read, and gets enough reply length for it. <b>Change</b> switches mode mid-chat; the ↺ button at the top starts fresh at the picker.</p>"}, {"q": "How do I export what Muse wrote?", "a": "<p>Under the latest reply, the <b>Save this reply</b> bar has a one-tap button for the current mode and <b>Other…</b> for the rest. Any Muse reply also has an export icon. Lorebook replies can become a new lorebook or be added to an existing one. You can also save a reply as a Style rule.</p><p>Export always opens the editor first, so you can adjust everything; nothing is saved until you press Save.</p>"}, {"q": "Can I edit before exporting?", "a": "<p>Yes, in two places: the pencil under any Muse reply edits the text itself, and the editor that opens on export lets you change every field.</p>"}, {"q": "Muse ignored the format. What now?", "a": "<p>Ask it to “rewrite using the exact labels”, lower Creativity in Settings, or switch to the right mode. Export is forgiving: if labels are missing, the whole text goes into the main field (for lorebooks, into a single entry) for you to tidy.</p>"}, {"q": "How does Script mode work?", "a": "<p>The chat is for working out the idea in plain words (no code). Then tap <b>Script builder</b>; it starts from what you typed and builds the code in small tested patches. See the Scripts section.</p>"}, {"q": "Can I change how Muse behaves?", "a": "<p>Settings → <b>Muse system prompt</b> sets its personality. The mode's format block is always added, and active style rules are appended. <b>Import active style rules</b> bakes them in permanently; <b>Reset</b> restores the default.</p>"}, {"q": "Replies get cut off.", "a": "<p>Muse modes raise the reply length automatically (never below your Settings value). If it is still cut off, raise Reply length in Settings and make sure Context size leaves room for it.</p>"}]}, {"id": "docs", "t": "Documents", "q": [{"q": "What are documents for?", "a": "<p>Library → Documents reads a story, wiki or notes file (.txt, .md, .html and similar) in batches and extracts characters, relationships, places, rules and hooks into editable notes. From the notes you can <b>Attach as lore</b> to a character, <b>Make lorebook</b>, <b>Draft a character</b> or scenario, or <b>Send to Muse</b>.</p>"}, {"q": "Reading is slow or stopped.", "a": "<p>Big files take many batches on a phone. Tap Pause and Resume any time; progress is kept. A small Slot 2 model reads without interrupting the main writer.</p>"}]}, {"id": "state", "t": "Scene state", "q": [{"q": "What is physical state tracking?", "a": "<p>Before each reply Szop works out who is standing, sitting, holding what and how far apart people are, and sends a compact table beside your newest message. Instant rules catch posture, distance and items with no model; an optional Slot 2 micro-agent adds only what changed.</p>"}, {"q": "How do I edit or reset it?", "a": "<p>Scene sheet → Scene state: <code>env.key=value</code> lines plus an <code>@actors</code> table. Clear the box to reset. Regenerate and rewind restore the state from before that turn. Settings → State updater picks Auto, Rules only, Rules + Slot 2, or Rules + main model.</p>"}]}, {"id": "rules", "t": "Ratings and style rules", "q": [{"q": "What do 👍 and 👎 do?", "a": "<p>They log the reply locally. Library → Insights shows counts and samples, and <b>Propose style rules from ratings</b> distills short guidance.</p>"}, {"q": "Where are style rules used?", "a": "<p>Active style rules are injected into <b>Muse</b>, not into story chats. Use Prompts or Settings → Roleplay instructions to shape story replies.</p>"}]}, {"id": "models", "t": "Models and settings", "q": [{"q": "What are the model slots?", "a": "<ul><li><b>Slot 1</b> (port 9180): main writer.</li><li><b>Slot 2</b> (9181): optional small model for scene state and document reading.</li><li><b>Embed</b> (9182): optional embedding model for semantic lore, started only when needed.</li></ul>"}, {"q": "What do Context size, Memory and Reply length mean?", "a": "<p><b>Context size</b> is what the server can hold in total. <b>Memory</b> is how many tokens of chat history are sent, automatically capped to what fits after the system prompt and reply length. <b>Reply length</b> is the maximum tokens per reply. If the model forgets, raise Memory and Context; if it is slow, lower them.</p>"}, {"q": "What is Semantic lore?", "a": "<p>With an embedding model (nomic-embed-text is ideal), Szop also finds lore by meaning, not only by keywords. Settings → Semantic lore turns it on; individual lorebooks can opt out. Vectors are cached, so chat-time search is fast.</p>"}, {"q": "What are the sampler presets?", "a": "<p>Settings → Power User Samplers holds Min-P, Top-P, Top-K, repetition penalty and DRY, plus presets tuned for different model families. Pick a preset, then fine-tune.</p>"}, {"q": "How do I use a cloud model?", "a": "<p>Settings → Writer backend → Cloud Writer, pick a provider, paste the key and model id. Slot 2 and embeddings stay local.</p>"}]}, {"id": "fix", "t": "Troubleshooting", "q": [{"q": "“Couldn't reach the model”", "a": "<p>The local server is not running or the address is wrong. Settings → <b>Test connection</b>. In the Android app the address is <code>http://127.0.0.1:9180</code>; confirm a model is chosen. After swiping the app away, reopen it so the server restarts.</p>"}, {"q": "The character forgets things.", "a": "<p>Raise Memory and Context size, put lasting facts in Lore and notes or a lorebook, and use a short author's note for what matters right now.</p>"}, {"q": "Everything is slow.", "a": "<p>Use a smaller or more heavily quantized model, lower Context and Memory, keep State updater on Rules only or Slot 2, and turn off Semantic lore if you have no embed model.</p>"}, {"q": "The Script builder does nothing.", "a": "<p>It needs the model server running (Test connection). Closing the builder stops any patch in progress, but your plan and finished patches are kept.</p>"}]}, {"id": "group", "t": "Group chats", "q": [{"q": "What is a group chat?", "a": "<p>A story with two or more characters who talk to you <i>and to each other</i>. Each reply is one character's turn; the others see it and can respond, so scenes feel like a conversation rather than separate answers.</p>"}, {"q": "How do I start one?", "a": "<p>Two ways: when you press <b>Chat</b> on a character, tick extra characters under “Add characters (group chat)”; or open any story's <b>Scene</b> sheet and use <b>Add</b> under Group chat to bring in another character.</p>"}, {"q": "How does it decide who speaks next?", "a": "<p>A small rule-based director scores each character: being addressed by name counts most, then how Chatty or Quiet you set them, whether they have spoken yet this turn, and how long they have been silent. After a reply it keeps going if someone was spoken to (or a chatty character wants in), and stops when a character speaks to you or the <b>Most replies per turn</b> limit is reached.</p>"}, {"q": "Can I choose who answers?", "a": "<p>Yes. The chips above the message box (Mira, Vex, …) make that character speak right now, with or without a message from you. In the Scene sheet, <b>Who speaks → Manual</b> turns the automatic loop off, so sending only posts your message and you tap who replies.</p>"}, {"q": "Is it slower than a single character?", "a": "<p>Each speaker is one model call, so a turn with three speakers takes about three replies. Szop keeps the shared world, cast list and transcript at the front of the prompt and puts only the speaking character's card at the end, so the model server reuses most of its work between speakers. Group replies are also capped to a shorter length. Lowering <b>Most replies per turn</b> or using Manual speaks cuts waiting further.</p>"}, {"q": "Can I mix cloud and local models?", "a": "<p>The whole chat currently uses your chosen writer backend. Per-character backends are planned.</p>"}, {"q": "A character wrote for someone else, or started with a name label.", "a": "<p>Szop strips a leading “Name:” and cuts a reply where it starts speaking as another character, and asks the server to stop there. Small models still slip occasionally: use the regenerate button, or switch that character to Quiet. Relationships text in the Scene sheet also helps keep roles clear.</p>"}, {"q": "Do regenerate, rewind and scripts work in groups?", "a": "<p>Regenerate redoes only the last character's line. Rewind removes everything from that message on. Scripts, lorebooks, scene state and author's notes apply to every speaker; <code>context.character</code> is the character currently speaking.</p>"}]}];
+const FAQ=[{"id": "start", "t": "Getting started", "q": [{"q": "What is Szop, and does anything leave my phone?", "a": "<p>Szop is a local-first roleplay chat app. It runs a GGUF model on your device with llama.cpp, so characters, chats and lore stay on the phone. The only time text leaves the device is if you turn on <b>Cloud Writer</b> in Settings (OpenRouter, Groq, OpenAI-compatible).</p>"}, {"q": "How do I load a model?", "a": "<p>Settings (gear icon) → <b>Choose / change model</b> → pick a <code>.gguf</code>. The file is not copied; Szop keeps a read grant to it where it is. Recently used models show up as one-tap buttons. Changing Context size, Threads or Flash attention restarts the model server.</p>"}, {"q": "How do I start a story?", "a": "<p>Characters tab → <b>Chat</b> on a character → optionally pick a Scenario and a Pack → <b>Begin</b>. Your stories are listed in the Stories tab; tap one to continue.</p>"}, {"q": "What do the four tabs do?", "a": "<ul><li><b>Stories</b>: your chats.</li><li><b>Characters</b>: character cards.</li><li><b>Library</b>: scenarios, prompts, scripts, packs, lorebooks, style rules, insights, documents and this FAQ.</li><li><b>Muse</b>: a brainstorm partner that drafts things you can save into the other tabs.</li></ul>"}, {"q": "What are {{char}} and {{user}}?", "a": "<p>Placeholders filled in when you chat. <code>{{char}}</code> becomes the character's name and <code>{{user}}</code> becomes your name (Settings → Your name). Use them anywhere in cards, scenarios and prompts.</p>"}, {"q": "What can I do to a message?", "a": "<p>Copy, edit (pencil), regenerate (the last reply only), rewind (on your own message: removes that message and everything after it) and 👍 / 👎 to rate a reply. The scene button at the top right of a story opens the Scene sheet.</p>"}, {"q": "Where is my data kept, and how do I back it up?", "a": "<p>In the app's own storage on the phone. Settings → <b>Export backup</b> saves characters, library, chats, documents and Muse (your API key is left out). <b>Import backup</b> restores one. If you see “Storage is full”, export a backup and delete old chats.</p>"}]}, {"id": "chars", "t": "Characters and scenarios", "q": [{"q": "What do the character fields mean?", "a": "<ul><li><b>Name</b> and <b>Tagline</b>: the tagline is the one-line summary shown in lists.</li><li><b>Persona</b>: personality, looks, voice and backstory.</li><li><b>Default scenario</b>: used when you don't pick a scenario.</li><li><b>First message</b>: the character's opening reply.</li><li><b>Example dialogue</b>: sample exchanges that teach the voice.</li><li><b>Lore and notes</b>: always sent to the model for this character.</li></ul>"}, {"q": "What is the fastest way to make a character?", "a": "<p>Characters → New character → type one line in <b>Draft with Szop</b>. Or open Muse and pick <b>Character</b>, brainstorm, then save the reply. You can also import a character card (.json) or turn a document into one (Library → Documents → Notes → Draft a character).</p>"}, {"q": "Can I import or export cards?", "a": "<p>Yes. <b>Import card</b> reads character-card JSON (description, personality, scenario, first message, example messages). Editing a character and tapping <b>Export</b> writes a card JSON you can share.</p>"}, {"q": "What is a scenario?", "a": "<p>Library → Scenarios holds a <b>Title</b>, a <b>Setting and premise</b> and an <b>Opening narration</b> that is shown before the first message. Pick one when you begin a story, or change it later in the Scene sheet.</p>"}, {"q": "What does the Scene sheet do?", "a": "<p>It lets you retitle the story, swap the scenario or pack, type custom scenario text (which overrides the scenario), add an author's note, and edit the tracked scene state.</p>"}, {"q": "What is an author's note?", "a": "<p>A short steering instruction added beside your newest message on every reply, for example “Keep the tone tense. Introduce a stranger at the door.” Clear it when you are done with it.</p>"}]}, {"id": "packs", "t": "Prompts and packs", "q": [{"q": "What is a prompt?", "a": "<p>Library → Prompts holds reusable writing instructions (tone, pacing, length, things to avoid). They are sent as “Additional guidance” in the system prompt. Instructions for every story live in Settings → Roleplay instructions instead.</p>"}, {"q": "What is a pack, and why do scripts and prompts need one?", "a": "<p>A pack bundles prompts and scripts. Pick the pack when you press Begin, or later in the Scene sheet. <b>Prompts and scripts only run when they are in the pack the story uses.</b> Lorebooks are different: any enabled lorebook can fire in any story.</p>"}]}, {"id": "scripts", "t": "Scripts", "q": [{"q": "What is a script?", "a": "<p>A script is a note or a tiny program that runs <b>before every reply</b>. Plain scripts are text the model can follow. JavaScript scripts can count turns, track items, roll dice, change the mood and tidy up replies.</p><p><b>Scripts only run when they are in a pack.</b> Library → Packs → tick the script, then pick that pack when you press Begin on a story.</p><p>To write code, make the very first line <code>//js</code> (or <code>/*js*/</code>). Anything else is plain text.</p>", "ex": ["plain"]}, {"q": "Do I have to write code?", "a": "<p>No. Three easier routes: the <b>Script builder</b> (Library → Scripts → Build with Szop, or Muse → Script mode) writes code for you in small tested patches; the examples below can be turned into scripts with one tap; and plain-text scripts need no code at all.</p>"}, {"q": "How does the Script builder work?", "a": "<p>It is made for small models, which fail when asked for a whole script. The app owns the structure and the model only writes one short patch at a time:</p><ol><li><b>Plan</b>: you describe the idea; the model lists 2 to 5 small patches and the saved variables.</li><li><b>Skeleton</b>: the app builds the empty script from the plan, so you can reorder, rename, add or remove patches before any code exists.</li><li><b>Patches</b>: <b>Write next patch</b> or <b>Write all</b>. Each patch uses a prompt made for its kind (track, inject, event, reply, style).</li><li><b>Checks</b>: every patch is cleaned, syntax-checked, linted against the real script API and test-run in the same sandbox real scripts use. Failures get up to two automatic repair attempts.</li><li><b>Test and save</b>: run the whole script on sample messages and see what the writer would be told, then <b>Save as script</b> to edit it in the normal editor.</li></ol><p>Each patch is wrapped in its own try block, so one broken patch never stops the others.</p>"}, {"q": "A patch says “needs attention”. What now?", "a": "<p>Open it. The red note says what failed (syntax error, an unknown <code>context.</code> function, a runtime error). You can edit the code by hand (it is re-checked as you change it), tap <b>Rewrite</b> to try again, or reword “What it does” first. A failed patch is commented out in the assembled script so the rest still runs.</p>"}, {"q": "What kinds of patch are there?", "a": "<ul><li><b>Track</b>: reads your message and updates saved state (counters, flags, lists).</li><li><b>Inject</b>: turns state into one short instruction for the writer.</li><li><b>Event</b>: random or scheduled happenings.</li><li><b>Reply</b>: cleans the finished reply.</li><li><b>Style</b>: changes temperature or reply length for one reply.</li></ul>"}, {"q": "How do I write a script by hand?", "a": "<p>Scripts run top to bottom, in the order they sit in your pack, and you can use <code>await</code> directly. They run in a background worker, so they cannot touch the page, and a script that computes for longer than about 1.5 seconds is stopped.</p><p><code>state</code>, <code>roll</code>, <code>pick</code>, <code>weighted</code>, <code>Math</code>, <code>Date</code> and <code>console</code> are also available as plain names.</p>", "ex": ["counter"]}, {"q": "How do scripts remember things?", "a": "<p>Neither <code>state</code> nor <code>private</code> is shown to the model on its own. Only text you pass to <code>context.inject()</code> reaches it. Values are saved as soon as your scripts finish, so <b>regenerating a reply runs your scripts again</b>. Compare against <code>context.chat.turn</code> as in the counter example to avoid double counting.</p>", "api": [["context.state", "Saved per chat and kept across restarts. Plain data only: numbers, text, lists, objects."], ["context.private", "Same, but meant for secrets and hidden bookkeeping you never print."], ["context.global", "Shared by every chat."]], "ex": ["secret"]}, {"q": "How can a script read the chat?", "a": "", "api": [["context.chat.last_message", "The message you just sent."], ["context.chat.turn", "Messages so far, yours and the replies, so one exchange adds 2. Also context.chat.message_count."], ["context.chat.last_messages", "The last 12 messages as {role, message}."], ["context.chat.history", "Every message, same shape."], ["context.chat.user_name", "Your display name."], ["context.chat.conversation_id", "Unique id of this chat."], ["context.character.name", "The character’s name. context.character.lore holds its lore text."]]}, {"q": "How does a script change the reply?", "a": "", "api": [["context.inject(text)", "Add text to the model’s notes for this reply."], ["context.toast(msg)", "Show a small popup."], ["context.status(msg)", "Set a status line. Pass null to clear it."], ["context.schedule(n, text)", "After n more messages, inject text. n counts messages, so 4 is about two exchanges. text can be a string or {text: \"...\"}."], ["context.next.temp / .max_tokens", "Override temperature or reply length for this one reply."], ["context.onReply = fn", "Receives the finished reply and returns the text to show."], ["context.character.personality / .scenario / .example_dialogs", "Read or overwrite for this reply only. The saved character is not changed, so set them again each turn."]], "ex": ["event", "tense", "cleanup"]}, {"q": "Can scripts roll dice or pick at random?", "a": "", "api": [["context.roll(n, sides)", "Total of n dice, e.g. roll(2, 6)."], ["context.pick(list)", "One random item."], ["context.weighted([{w, v}])", "Random item by weight."]], "ex": ["weather", "dice"]}, {"q": "How do I track a number or an inventory?", "a": "<p>These keep a number or a list in <code>state</code> and tell the model only what matters.</p>", "ex": ["affinity", "inventory"]}, {"q": "Can a script search lore by meaning?", "a": "<p>Needs Settings → Semantic lore. Hits look like <code>{text, source, keys, score}</code>. Use <code>h.text</code>, not <code>h.content</code>.</p>", "api": [["await context.embed(text)", "The embedding vector."], ["await context.similarity(a, b)", "Closeness of two texts, about 0 to 1."], ["await context.searchLore(query, count)", "Best matching lore entries and plain scripts."]], "ex": ["semantic"]}, {"q": "My script isn't working. What do I check?", "a": "<p>A broken script never breaks the chat. Its error text (<code>[Script error in NAME: ...]</code>) is added to the model’s notes for that turn and the other scripts still run. Check, in order: the script is in the pack you started the story with, the first line is exactly <code>//js</code>, and <code>context.</code> is spelled right. A script stopped by the time limit is skipped for that turn and you get a popup.</p>"}]}, {"id": "lore", "t": "Lorebooks", "q": [{"q": "What is a lorebook?", "a": "<p>A set of facts the story should only recall when they come up. Each entry has <b>keys</b> (words that wake it) and <b>content</b> (what gets added to the prompt). Because only matching entries are sent, you can keep a big world without filling a small model's context.</p>"}, {"q": "How do I make one?", "a": "<ul><li>Library → Lorebooks → <b>New lorebook</b> → describe the world or paste notes → <b>Draft entries</b>, or add entries by hand with <b>+ Entry</b>.</li><li>Muse → <b>Lorebook</b> mode, then save or add the reply to a lorebook.</li><li>Library → Documents → Notes → <b>Make lorebook</b>.</li></ul><p>Drafted entries are added to the list for review; nothing is saved until you press Save.</p>"}, {"q": "What do the basic entry fields do?", "a": "<ul><li><b>Title</b>: optional label for your own navigation; also the topic name shown to the model.</li><li><b>Keys</b>: comma-separated triggers.</li><li><b>Content</b>: the facts to inject. 1 to 3 sentences works best.</li><li><b>Always</b>: send every turn.</li><li><b>Enabled</b>: switch an entry off without deleting it.</li><li><b>Priority</b>: higher wins when more entries match than fit.</li></ul>"}, {"q": "How are keys matched?", "a": "<p>As plain, case-insensitive text inside your recent messages, so a stem like “lantern” also catches “lanterns”. Keys are split on commas, semicolons and new lines (older books also split on <code>|</code> and <code>/</code>). Keys shorter than 2 letters are ignored.</p><p><b>Regular expressions:</b> wrap a key in slashes, for example <code>/dr\\.? ?vale/i</code>. Regex keys cannot contain commas.</p>"}, {"q": "What are the advanced lorebook (book-level) settings?", "a": "<p>Open <b>Advanced lorebook settings</b> in the lorebook editor:</p><ul><li><b>Scan depth</b>: how many recent messages (yours and replies) are searched. 1 = your latest message only.</li><li><b>Max entries per turn</b> and <b>Token budget per turn</b>: caps for this book alone. 0 = no limit.</li><li><b>Case-sensitive keys</b> and <b>Whole words only</b>: defaults for every entry.</li><li><b>Recursive scanning</b>: text of entries that fired can wake other entries in this book, for up to 1 to 3 passes.</li><li><b>Insert lore</b>: in the system prompt (default) or next to your latest message, which the model weighs more heavily.</li><li><b>Semantic search</b>: follow the global setting or force keywords only, plus a strictness slider.</li></ul>"}, {"q": "What are the advanced entry settings?", "a": "<p>Open an entry, then <b>Advanced</b>:</p><ul><li><b>Secondary keys + rule</b>: the entry fires only if the main keys match <i>and</i> the rule holds (any / all must match, none may match, not all may match). Great for telling two meanings of a word apart.</li><li><b>Chance %</b>: probability of firing when triggered.</li><li><b>Sticky turns</b>: stays active for N more of your messages after firing, even without keys.</li><li><b>Cooldown turns</b>: after firing (and any sticky time), it can't fire again for N messages.</li><li><b>Delay turns</b>: does not fire until you have sent N messages.</li><li><b>Scan depth</b>: overrides the book value (0 = use the book).</li><li><b>Insert at</b>, <b>Case</b>, <b>Whole words</b>: override the book defaults.</li><li><b>Group</b>: among entries sharing a group name, only the highest priority fires.</li><li><b>Cannot wake other entries</b>: excludes it from recursion.</li></ul><p>Turns are counted in your messages. Regenerating a reply does not advance sticky or cooldown timers.</p>"}, {"q": "How many entries are sent, and in what order?", "a": "<p>Settings → <b>Lore hits to inject</b> (1 to 12) caps the total per turn, and <b>Lore token budget</b> caps their size. Entries are ordered by priority, then match strength. Per-book caps apply too. Always-entries compete for the same slots.</p>"}, {"q": "Where does lore appear in the prompt?", "a": "<p>As a compact “Lorebook — reference table”, either in the system prompt or beside your newest message (per book or entry setting). A character's own <b>Lore and notes</b> are separate and are always sent as “World notes”.</p>"}, {"q": "Can lore trigger on the character's replies?", "a": "<p>Yes: raise <b>Scan depth</b> above 1 and earlier messages (yours and replies) are searched too. Recursive scanning is a different feature: it searches the text of entries that already fired.</p>"}, {"q": "My entry never fires. What do I check?", "a": "<ol><li>Is the lorebook enabled (Library → Lorebooks shows on/off) and the entry <b>Enabled</b>?</li><li>Do the keys really appear in the scanned messages? Check Scan depth, Whole words and Case-sensitive.</li><li>Are secondary keys blocking it?</li><li>Is Chance below 100, or Delay, Cooldown or Group in play?</li><li>Did more entries match than fit (Lore hits, token budgets, max per book)? Raise its priority.</li><li>Is the content empty?</li></ol>"}, {"q": "Tips for small models", "a": "<p>Keep entries to 1 to 3 sentences, use specific keys, keep Always entries few, set a token budget, and use secondary keys or groups rather than many near-duplicate entries.</p>"}]}, {"id": "muse", "t": "Muse (brainstorm partner)", "q": [{"q": "What is Muse?", "a": "<p>A separate chat with Szop for brainstorming. It is not a story: it drafts material you save into Characters or the Library.</p>"}, {"q": "What are the modes?", "a": "<p>When you open a new Muse chat you pick what to brew: <b>Character</b>, <b>Scenario</b>, <b>Lorebook</b>, <b>Script</b>, <b>Prompt</b> or <b>Anything</b>. Each mode swaps in its own format instructions, so even a small model writes in a layout the app can read, and gets enough reply length for it. <b>Change</b> switches mode mid-chat; the ↺ button at the top starts fresh at the picker.</p>"}, {"q": "How do I export what Muse wrote?", "a": "<p>Under the latest reply, the <b>Save this reply</b> bar has a one-tap button for the current mode and <b>Other…</b> for the rest. Any Muse reply also has an export icon. Lorebook replies can become a new lorebook or be added to an existing one. You can also save a reply as a Style rule.</p><p>Export always opens the editor first, so you can adjust everything; nothing is saved until you press Save.</p>"}, {"q": "Can I edit before exporting?", "a": "<p>Yes, in two places: the pencil under any Muse reply edits the text itself, and the editor that opens on export lets you change every field.</p>"}, {"q": "Muse ignored the format. What now?", "a": "<p>Ask it to “rewrite using the exact labels”, lower Creativity in Settings, or switch to the right mode. Export is forgiving: if labels are missing, the whole text goes into the main field (for lorebooks, into a single entry) for you to tidy.</p>"}, {"q": "How does Script mode work?", "a": "<p>The chat is for working out the idea in plain words (no code). Then tap <b>Script builder</b>; it starts from what you typed and builds the code in small tested patches. See the Scripts section.</p>"}, {"q": "Can I change how Muse behaves?", "a": "<p>Settings → <b>Muse system prompt</b> sets its personality. The mode's format block is always added, and active style rules are appended. <b>Import active style rules</b> bakes them in permanently; <b>Reset</b> restores the default.</p>"}, {"q": "Replies get cut off.", "a": "<p>Muse modes raise the reply length automatically (never below your Settings value). If it is still cut off, raise Reply length in Settings and make sure Context size leaves room for it.</p>"}]}, {"id": "docs", "t": "Documents", "q": [{"q": "What are documents for?", "a": "<p>Library → Documents reads a story, wiki or notes file (.txt, .md, .html and similar) in batches and extracts characters, relationships, places, rules and hooks into editable notes. From the notes you can <b>Attach as lore</b> to a character, <b>Make lorebook</b>, <b>Draft a character</b> or scenario, or <b>Send to Muse</b>.</p>"}, {"q": "Reading is slow or stopped.", "a": "<p>Big files take many batches on a phone. Tap Pause and Resume any time; progress is kept. A small Slot 2 model reads without interrupting the main writer.</p>"}]}, {"id": "state", "t": "Scene state", "q": [{"q": "What is physical state tracking?", "a": "<p>Before each reply Szop works out who is standing, sitting, holding what and how far apart people are, and sends a compact table beside your newest message. Instant rules catch posture, distance and items with no model; an optional Slot 2 micro-agent adds only what changed.</p>"}, {"q": "How do I edit or reset it?", "a": "<p>Scene sheet → Scene state: <code>env.key=value</code> lines plus an <code>@actors</code> table. Clear the box to reset. Regenerate and rewind restore the state from before that turn. Settings → State updater picks Auto, Rules only, Rules + Slot 2, or Rules + main model.</p>"}]}, {"id": "rules", "t": "Ratings and style rules", "q": [{"q": "What do 👍 and 👎 do?", "a": "<p>They log the reply locally. Library → Insights shows counts and samples, and <b>Propose style rules from ratings</b> distills short guidance.</p>"}, {"q": "Where are style rules used?", "a": "<p>Active style rules are injected into <b>Muse</b>, not into story chats. Use Prompts or Settings → Roleplay instructions to shape story replies.</p>"}]}, {"id": "models", "t": "Models and settings", "q": [{"q": "What are the model slots?", "a": "<ul><li><b>Slot 1</b> (port 9180): main writer.</li><li><b>Slot 2</b> (9181): optional small model for scene state and document reading.</li><li><b>Embed</b> (9182): optional embedding model for semantic lore, started only when needed.</li></ul>"}, {"q": "What do Context size, Memory and Reply length mean?", "a": "<p><b>Context size</b> is what the server can hold in total. <b>Memory</b> is how many tokens of chat history are sent, automatically capped to what fits after the system prompt and reply length. <b>Reply length</b> is the maximum tokens per reply. If the model forgets, raise Memory and Context; if it is slow, lower them.</p>"}, {"q": "What is Semantic lore?", "a": "<p>With an embedding model (nomic-embed-text is ideal), Szop also finds lore by meaning, not only by keywords. Settings → Semantic lore turns it on; individual lorebooks can opt out. Vectors are cached, so chat-time search is fast.</p>"}, {"q": "What are the sampler presets?", "a": "<p>Settings → Power User Samplers holds Min-P, Top-P, Top-K, repetition penalty and DRY, plus presets tuned for different model families. Pick a preset, then fine-tune.</p>"}, {"q": "How do I use a cloud model?", "a": "<p>Settings → Writer backend → Cloud Writer, pick a provider, paste the key and model id. Slot 2 and embeddings stay local.</p>"}]}, {"id": "fix", "t": "Troubleshooting", "q": [{"q": "“Couldn't reach the model”", "a": "<p>The local server is not running or the address is wrong. Settings → <b>Test connection</b>. In the Android app the address is <code>http://127.0.0.1:9180</code>; confirm a model is chosen. After swiping the app away, reopen it so the server restarts.</p>"}, {"q": "The character forgets things.", "a": "<p>Raise Memory and Context size, put lasting facts in Lore and notes or a lorebook, and use a short author's note for what matters right now.</p>"}, {"q": "Everything is slow.", "a": "<p>Use a smaller or more heavily quantized model, lower Context and Memory, keep State updater on Rules only or Slot 2, and turn off Semantic lore if you have no embed model.</p>"}, {"q": "The Script builder does nothing.", "a": "<p>It needs the model server running (Test connection). Closing the builder stops any patch in progress, but your plan and finished patches are kept.</p>"}]}, {"id": "group", "t": "Group chats", "q": [{"q": "What is a group chat?", "a": "<p>A story with two or more characters who talk to you <i>and to each other</i>. Each reply is one character's turn; the others see it and can respond, so scenes feel like a conversation rather than separate answers.</p>"}, {"q": "How do I start one?", "a": "<p>Two ways: when you press <b>Chat</b> on a character, tick extra characters under “Add characters (group chat)”; or open any story's <b>Scene</b> sheet and use <b>Add</b> under Group chat to bring in another character.</p>"}, {"q": "How does it decide who speaks next?", "a": "<p>A small rule-based director scores each character: being addressed by name counts most, then how Chatty or Quiet you set them, whether they have spoken yet this turn, and how long they have been silent. After a reply it keeps going if someone was spoken to (or a chatty character wants in), and stops when a character speaks to you or the <b>Most replies per turn</b> limit is reached.</p>"}, {"q": "Can I choose who answers?", "a": "<p>Yes. The chips above the message box (Mira, Vex, …) make that character speak right now, with or without a message from you. In the Scene sheet, <b>Who speaks → Manual</b> turns the automatic loop off, so sending only posts your message and you tap who replies.</p>"}, {"q": "Is it slower than a single character?", "a": "<p>Each speaker is one model call, so a turn with three speakers takes about three replies. Szop keeps the shared world, cast list and transcript at the front of the prompt and puts only the speaking character's card at the end, so the model server reuses most of its work between speakers. Group replies are also capped to a shorter length. Lowering <b>Most replies per turn</b> or using Manual speaks cuts waiting further.</p>"}, {"q": "Can I mix cloud and local models?", "a": "<p>Yes: keep a local writer and add a cloud <b>Reasoner</b> that plans each turn (and chooses who speaks). See the Reasoner section.</p>"}, {"q": "A character wrote for someone else, or started with a name label.", "a": "<p>Szop strips a leading “Name:” and cuts a reply where it starts speaking as another character, and asks the server to stop there. Small models still slip occasionally: use the regenerate button, or switch that character to Quiet. Relationships text in the Scene sheet also helps keep roles clear.</p>"}, {"q": "Do regenerate, rewind and scripts work in groups?", "a": "<p>Regenerate redoes only the last character's line. Rewind removes everything from that message on. Scripts, lorebooks, scene state and author's notes apply to every speaker; <code>context.character</code> is the character currently speaking.</p>"}]}, {"id": "reasoner", "t": "Reasoner (cloud planner)", "q": [{"q": "What is the Reasoner?", "a": "<p>An optional, stronger cloud model that reads the story, the characters, the active lore and the scene state, then decides what should happen next. In <b>Plan</b> mode it hands a short beat plan to your normal writer, which writes the reply in the character's voice. In <b>Write</b> mode it writes the reply itself. It is off by default.</p>"}, {"q": "What is sent to the cloud, and how do I turn it off?", "a": "<p>While it is on, the story so far, character cards, active lore and scene state go to the provider you set. Turn it off in Settings → Reasoner, with the <b>Reasoner</b> chip above the message box (one tap), or for just one story in the Scene sheet. When it is off, unset or unreachable, Szop writes exactly as it did before.</p>"}, {"q": "How do I set it up?", "a": "<p>Settings → Reasoner (optional): pick a mode, a provider, paste the API key and model id, then tap <b>Test reasoner</b>. It has its own connection, separate from the Cloud Writer, so you can run a local writer with a cloud reasoner.</p>"}, {"q": "What are beats, and what is the gradient?", "a": "<p>A plan is a handful of beats. Beats are not separate boxes: each one sits on a single axis, <b>ambient ↔ character ↔ story ↔ lore</b>, and says where it starts and where it drifts to. For example <code>ambient→story</code> opens in the surroundings, passes through a character, and arrives at the plot; <code>character→lore</code> moves from a feeling into a world fact. The writer weaves each beat as one passage instead of separate ambient, character and lore paragraphs. Settings → Reasoner has emphasis sliders for the overall mix.</p>"}, {"q": "Why are replies longer when it is on?", "a": "<p>A plan has more beats than a normal reply has room for, so while a plan is active the reply length is raised to <b>Reply length while active</b> (default 700 tokens). In group chats each speaker gets about 70% of that. Beats per plan (Few / Normal / Rich) set how much happens.</p>"}, {"q": "How does it work in group chats?", "a": "<p>One call plans the whole turn: who speaks, in what order, and each character's beats. It replaces the rule-based director unless you untick “the reasoner chooses who speaks”. Tapping a character chip plans just that character. If the plan fails, the rules director takes over.</p>"}, {"q": "Can I see the plan?", "a": "<p>Yes. Replies written from a plan have a <b>Scene plan</b> note under them. Tap it to read the beats the writer was given.</p>"}, {"q": "It is slow or expensive.", "a": "<p>The reasoner call happens before the writer starts and cannot stream. Use <b>Recent messages</b> instead of the whole conversation, choose Few beats, and prefer a fast non-thinking model for planning. A thinking model is slower and bills hidden reasoning tokens. A call that takes more than about 75 seconds is abandoned and the reply is written without a plan.</p>"}, {"q": "The writer ignored the plan or recited it stiffly.", "a": "<p>Small models sometimes do. Regenerate (which re-plans), choose Few beats, or lower the Character emphasis. Plans are phrased as guidance, not as text to copy.</p>"}]}, {"id": "memory", "t": "Story memory (long chats)", "q": [{"q": "What is story memory?", "a": "<p>When a chat grows past what the model can read, older turns normally fall off the back. With <b>rolling story memory</b>, Szop instead folds them into a short summary that stays in the prompt, so the plot, promises and relationships are not forgotten. It is on by default (Settings → Rolling story memory).</p>"}, {"q": "When does it happen, and will I wait?", "a": "<p>Only when the history no longer fits. It then summarizes the oldest chunk before the reply, in small pieces (so small models cope), until the recent window is about half full again, so it runs rarely. You will see “Updating story memory…” for that one turn. If it fails, Szop just trims old turns as it always did.</p>"}, {"q": "What happens to what I said or did?", "a": "<p>The summary covers events, but your own important lines and actions are kept <b>word for word</b>: promises, oaths, threats, orders, secrets, deals and actions with lasting effect. The model only picks which of your sentences matter; Szop copies the exact text, so nothing is paraphrased or invented. If the model picks nothing, a rule-based check looks for the same kinds of lines. Up to 20 are kept, and they are listed under “Things you said or did earlier”.</p>"}, {"q": "Who writes the summary?", "a": "<p>The Reasoner, if it is on for that story (it is already seeing the story), otherwise your main writer model. A cloud model summarizes noticeably better than a tiny local one, so check the result for long stories.</p>"}, {"q": "Can I see, edit or reset it?", "a": "<p>Yes: Scene → <b>Story memory</b>. Edit the summary and the word-for-word list directly, tap <b>Summarize now</b> to fold everything except the last few turns, or <b>Clear memory</b>. You can also write a memory by hand. A line appears in the chat where the summarized turns end.</p>"}, {"q": "What about rewind, edits and regenerate?", "a": "<p>Regenerate is unaffected. Rewinding a few turns is fine. If you rewind into turns that were already summarized, the memory no longer matches and is dropped, then rebuilt when needed. Editing an old message does not update the summary: edit the summary instead.</p>"}, {"q": "How do I turn it off, or shrink it?", "a": "<p>Settings → Rolling story memory (off for everything), or Scene → Story memory → Off for this story. <b>Memory summary size</b> sets the target length in words (default 260).</p>"}, {"q": "Does the Reasoner use it?", "a": "<p>Yes. The reasoner receives the memory and the kept lines, so even with “Recent messages” it knows the whole story so far.</p>"}]}];
 let faqOpen='';
 function faqView(){
   const ex=id=>{const i=SNIPS.findIndex(s=>s.id===id),s=SNIPS[i];return s?`<div class="ex"><b>${esc(s.title)}</b>${s.note?`<small>${esc(s.note)}</small>`:''}<pre>${esc(s.code)}</pre><div class="row"><button class="btn sm" data-a="hcopy" data-i="${i}">Copy</button><button class="btn sm p" data-a="hnew" data-i="${i}">Make a script from this</button></div></div>`:''};
@@ -2327,6 +3086,16 @@ function settings(){
     <p class="hint">When on, the last message is embedded and the closest character lore / plain scripts are injected automatically. Scripts can also call <code>context.embed</code> / <code>context.searchLore</code>.</p>
     ${slider('s-etop','o-etop','Lore hits to inject',cfg.embedTop||4,1,12,1)}
     ${slider('s-lbud','o-lbud','Lore token budget (0 = no cap)',cfg.loreBudget||0,0,2000,50)}
+    <label class="ck"><input type="checkbox" id="s-memon"${cfg.memOn!==false?' checked':''}> Rolling story memory (summarize older turns instead of dropping them)</label>
+    ${slider('s-memw','o-memw','Memory summary size (words)',cfg.memWords||260,120,500,20)}
+    <p class="hint">When a chat outgrows its memory, the oldest turns are folded into a short summary. Your own important lines and actions are kept word for word. With semantic lore on, folded scene cards are also embedded for long-range episode recall.</p>
+    <label class="f">Group transcript format
+      <select id="s-gfmt">
+        <option value="block"${(cfg.gFmt||'block')==='block'?' selected':''}>Single transcript block (Gemma / Mistral templates)</option>
+        <option value="turns"${cfg.gFmt==='turns'?' selected':''}>Multi-turn [Name] messages (Llama-3 / Qwen RP)</option>
+      </select>
+    </label>
+    <p class="hint">How group history is sent to the writer. Single block keeps a strict system/user shape; multi-turn often produces warmer dialogue on chat-style fine-tunes.</p>
     <label class="ck"><input type="checkbox" id="s-phys"${cfg.phys?' checked':''}> Physical state tracking (pre-flight)</label>
     <label class="f">State updater
       <select id="s-pmode">
@@ -2337,6 +3106,8 @@ function settings(){
       </select>
     </label>
     <p class="hint">Runs <b>before</b> each reply, so the writer already knows about your move. Instant rules catch standing/sitting/stepping back/drawing items; the Slot 2 agent adds only what changed (short timeout, never blocks the reply for long). Injected beside the newest turn. Editable from the Scene sheet.</p>
+    <label class="ck"><input type="checkbox" id="s-localdir"${cfg.localDir!==false?' checked':''}> Local micro-director (Slot 2 cue when Reasoner is off)</label>
+    <p class="hint">When the cloud Reasoner is off, Slot 2 (or main, as fallback) writes a 2–3 line beat cue (<code>focus</code> / <code>beat</code> / <code>avoid</code>) so small writers still get an ambient→character→story gradient. Silent no-op if Slot 2 is down.</p>
     <div class="sec" style="margin-top:16px">Writer backend</div>
     <label class="ck"><input type="checkbox" id="s-cloud"${cfg.cloud?' checked':''} onchange="const on=this.checked;$('#cloud-fields').style.display=on?'block':'none';$('#local-url').style.display=on?'none':'block'"> Cloud Writer (OpenRouter / Groq / OpenAI-compatible)</label>
     <p class="hint">When off, the local GGUF on the main model slot is used. Phys daemon and embed stay local either way.</p>
@@ -2354,6 +3125,7 @@ function settings(){
       ${F('s-cmodel','Model id',cfg.cloudModel||'')}
       <p class="hint" id="s-chint">Examples: openai/gpt-4o · anthropic/claude-sonnet-4 · llama-3.3-70b-versatile</p>
     </div>
+    ${rzSettingsHtml()}
     <details class="ai" style="margin-top:14px" open>
       <summary style="cursor:pointer;font-weight:600;font-family:var(--head);color:var(--purple)">Power User Samplers &amp; Presets</summary>
       <div style="margin-top:10px">
@@ -2386,8 +3158,8 @@ function settings(){
     <div class="hint" id="tst"></div>
     <div class="row"><button class="btn" data-a="faq">Help &amp; FAQ</button><button class="btn" data-a="test">Test connection</button><button class="btn" data-a="bak">Export backup</button><button class="btn" data-a="rst">Import backup</button><span style="flex:1"></span><button class="btn p" data-a="setok">Done</button></div>`)}
 
-function sceneSave(ch){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;if($('#c-phys')){const sp2=spParseEditor($('#c-phys').value,{user:cfg.user||'You',char:(C(ch.cid)||{}).name||'Character'});ch.spatial=sp2;const lu=[...ch.msgs].reverse().find(x=>x.role==='user');if(lu)lu.sp0=spClone(sp2)};if($('#g-auto')){const talk={};document.querySelectorAll('.g-talk').forEach(s=>talk[s.dataset.id]=s.value);ch.group={...gcfg(ch),auto:$('#g-auto').value==='1',max:+$('#g-max').value||3,rels:$('#g-rels').value,talk}}}
-function scene(){const ch=CH();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true),1)}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines and an <code>@actors</code> table with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p>${gSceneHtml(ch)}<div class="row end"><button class="btn p" data-a="sceneok">Done</button></div>`)}
+function sceneSave(ch){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;if($('#c-phys')){const sp2=spParseEditor($('#c-phys').value,{user:cfg.user||'You',char:(C(ch.cid)||{}).name||'Character'});ch.spatial=sp2;const lu=[...ch.msgs].reverse().find(x=>x.role==='user');if(lu)lu.sp0=spClone(sp2)};memSceneRead(ch);if($('#c-rz'))ch.rz=$('#c-rz').value;if($('#g-auto')){const talk={};document.querySelectorAll('.g-talk').forEach(s=>talk[s.dataset.id]=s.value);ch.group={...gcfg(ch),auto:$('#g-auto').value==='1',max:+$('#g-max').value||3,pace:($('#g-pace')&&$('#g-pace').value)||gcfg(ch).pace||'normal',rels:$('#g-rels').value,talk}}}
+function scene(){const ch=CH();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true),1)}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines (location, time, ambience, distance, tension, props) and an <code>@actors</code> table (posture, holding, zone, near, …) with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p>${memSceneHtml(ch)}${rzConfigured()?SEL('c-rz','Reasoner for this story',[['','Follow Settings'],['off','Off for this story (nothing is sent to the cloud)']],ch.rz||''):''}${gSceneHtml(ch)}<div class="row end"><button class="btn p" data-a="sceneok">Done</button></div>`)}
 function dl(name,obj){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([J.stringify(obj,null,1)],{type:'application/json'}));a.download=name;a.click()}
 function pickFile(cb){const f=$('#fi');f.value='';f.onchange=()=>{const x=f.files[0];if(!x)return;const r=new FileReader();r.onload=()=>cb(x.name,String(r.result));r.readAsText(x)};f.click()}
 function toCard(o){const d=o.data||o;return{id:uid(),name:d.name||'Imported',tagline:d.tagline||(d.creator_notes||'').slice(0,140),persona:[d.description,d.personality].filter(Boolean).join('\n\n')||d.persona||'',scenario:d.scenario||'',greeting:d.first_mes||d.greeting||'',examples:d.mes_example||d.examples||'',lore:d.lore||(d.character_book&&d.character_book.entries?d.character_book.entries.map(e=>e.content).join('\n'):'')}}
@@ -2422,6 +3194,9 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='gadd'){sceneSave(ch);const v=$('#g-add')&&$('#g-add').value;if(v&&!(ch.cast||[ch.cid]).includes(v)){ch.cast=[...(ch.cast||[ch.cid]),v];ch.group=gcfg(ch);save();scene()}}
  else if(a==='grem'){sceneSave(ch);const cs=(ch.cast||[ch.cid]).filter(x=>x!==id);ch.cast=cs;if(ch.cid===id&&cs[0])ch.cid=cs[0];save();scene()}
  else if(a==='gspeak'){if(busy||!isGroup(ch))return;const e=$('#in'),t=e.value.trim();if(t){e.value='';ch.msgs.push({role:'user',content:t})}ch.t=Date.now();save();runGroup(ch,id)}
+ else if(a==='gcont'){if(busy||!isGroup(ch))return;ch.t=Date.now();save();runGroup(ch)}
+ else if(a==='gnarr'){if(busy||!isGroup(ch))return;ch.t=Date.now();save();runGroup(ch,'__narrator__')}
+ else if(a==='gpace'){if(!isGroup(ch))return;const order=['banter','normal','story'];const cur=gcfg(ch).pace||'normal';const next=order[(order.indexOf(cur)+1)%order.length];ch.group={...gcfg(ch),pace:next};save();render();toast('Pace: '+(GPACE[next]||GPACE.normal).label)}
  else if(a==='go'){busy?ctrl&&ctrl.abort():send()}
  else if(a==='cp'){navigator.clipboard.writeText(ch.msgs[i].content);toast('Copied')}
  else if(a==='edit'){ch.msgs[i].edit=1;render()}else if(a==='edc'){delete ch.msgs[i].edit;render()}
@@ -2469,6 +3244,11 @@ else if(a==='rew'){if(busy)return;const m0=ch.msgs[i];if(m0&&m0.sp0!==undefined)
  else if(a==='dlore'){const d=dc();d.notes=$('#dn').value;save();pickLore(d)}
  else if(a==='dcard'){const d=dc();d.notes=$('#dn').value;save();editor(k,blank(k));draft(k,(k==='char'?'Story notes about a world and its characters. Build the card around the most interesting character, or a narrator if none stands out.':'Story notes about a world and its characters. Build a scenario around its most compelling situation.')+'\n\n'+d.notes)}
  else if(a==='attach'){const c=C(id),d=docs.find(x=>x.id===t.dataset.d);c.lore=(c.lore?c.lore+'\n\n':'')+d.notes;save();close();render();toast('Attached to '+c.name)}
+ else if(a==='memnow'){sceneSave(ch);if(busy)return;toast('Summarizing…');ctrl=new AbortController();try{const ok=await memFold(ch,{force:true,signal:ctrl.signal});toast(ok?'Story memory updated':'Not enough older turns to summarize yet')}catch(e){if(e.name!=='AbortError')toast('Could not summarize: '+(e.message||'error'))}ctrl=null;save();scene()}
+ else if(a==='memclear'){sceneSave(ch);ch.mem=null;save();scene()}
+ else if(a==='newscene'){sceneSave(ch);close();await newScene(ch)}
+ else if(a==='rztoggle'){if(cfg.rzMode&&cfg.rzMode!=='off'&&ch&&ch.rz!=='off'){cfg.rzLast=cfg.rzMode;cfg.rzMode='off'}else{if(ch&&ch.rz==='off')ch.rz='';cfg.rzMode=cfg.rzLast&&cfg.rzLast!=='off'?cfg.rzLast:'plan'}save();render()}
+ else if(a==='rztest'){rzSettingsRead();const x=$('#rz-tst');x.style.color='var(--fg2)';x.textContent='Testing…';try{const o=await rzCall([{role:'user',content:'Reply with the single word: ok'}],{max:40,timeout:25000});x.style.color='var(--leaf)';x.textContent='Reachable'+(o?': '+o.slice(0,24):'')}catch(e){x.style.color='var(--red)';x.textContent=e.message||'Failed'}}
  else if(a==='settings')settings()
  else if(a==='setok'){
   const prevCtx=cfg.n_ctx, prevTh=cfg.n_threads, prevFa=!!cfg.flash_attn;
@@ -2480,8 +3260,8 @@ else if(a==='rew'){if(busy)return;const m0=ch.msgs[i];if(m0&&m0.sp0!==undefined)
   if($('#s-curl'))cfg.cloudUrl=$('#s-curl').value.trim()||cfg.cloudUrl;
   if($('#s-ckey'))cfg.apiKey=$('#s-ckey').value;
   if($('#s-cmodel'))cfg.cloudModel=$('#s-cmodel').value.trim();
-  cfg.embed=!!$('#s-embed')?.checked;cfg.embedTop=+$('#s-etop')?.value||4;cfg.loreBudget=+$('#s-lbud')?.value||0;
-  cfg.phys=!!$('#s-phys')?.checked;cfg.physMode=($('#s-pmode')&&$('#s-pmode').value)||cfg.physMode||'auto';
+  cfg.embed=!!$('#s-embed')?.checked;cfg.embedTop=+$('#s-etop')?.value||4;cfg.loreBudget=+$('#s-lbud')?.value||0;if($('#s-memon')){cfg.memOn=!!$('#s-memon').checked;cfg.memWords=+$('#s-memw').value||260}if($('#s-gfmt'))cfg.gFmt=$('#s-gfmt').value||'block';rzSettingsRead();
+  cfg.phys=!!$('#s-phys')?.checked;cfg.physMode=($('#s-pmode')&&$('#s-pmode').value)||cfg.physMode||'auto';cfg.localDir=!!$('#s-localdir')?.checked;
   cfg.embedUrl=($('#s-eurl')&&$('#s-eurl').value.trim())||cfg.embedUrl||'http://127.0.0.1:9182';
   cfg.embedLazy=!!$('#s-elazy')?.checked;
   cfg.min_p=+$('#s-minp')?.value||0; cfg.top_p=+$('#s-topp')?.value||1; cfg.top_k=+$('#s-topk')?.value||0;
@@ -2506,7 +3286,7 @@ else if(a==='rew'){if(busy)return;const m0=ch.msgs[i];if(m0&&m0.sp0!==undefined)
  else if(a==='pickembed'){try{SzopNative.pickEmbed();toast('Pick nomic-embed-text or similar GGUF')}catch(e){toast('Embed picker only works in the Android app')}}
  else if(a==='useembed'){try{SzopNative.useEmbed(t.dataset.uri);_embedWarm=false;toast('Embed model set (starts when needed)')}catch(e){toast('Could not set embed model')}}
  else if(a==='test'){if($('#s-cloud'))cfg.cloud=!!$('#s-cloud').checked;if($('#s-url'))cfg.url=$('#s-url').value.trim()||cfg.url;if($('#s-curl'))cfg.cloudUrl=$('#s-curl').value.trim()||cfg.cloudUrl;if($('#s-ckey'))cfg.apiKey=$('#s-ckey').value;if($('#s-cmodel'))cfg.cloudModel=$('#s-cmodel').value.trim();const o=await ping(),x=$('#tst');x.style.color=o.ok?'var(--leaf)':'var(--red)';x.textContent=o.msg}
- else if(a==='bak'){const cfgSafe={...cfg};delete cfgSafe.apiKey;dl('szop-backup.json',{cfg:cfgSafe,D,chats,docs,muse,sb,raw:Object.fromEntries(await Promise.all(docs.map(async d=>[d.id,await raw(d.id)])))})}
+ else if(a==='bak'){const cfgSafe={...cfg};delete cfgSafe.apiKey;delete cfgSafe.rzKey;dl('szop-backup.json',{cfg:cfgSafe,D,chats,docs,muse,sb,raw:Object.fromEntries(await Promise.all(docs.map(async d=>[d.id,await raw(d.id)])))})}
  else if(a==='rst')pickFile(async(n,s)=>{try{const o=J.parse(s);cfg={...cfg,...o.cfg};for(const q in o.D||{})D[q]=o.D[q];chats=o.chats||chats;docs=o.docs||docs;muse=o.muse||muse;if(o.sb)sb=o.sb;for(const q in o.raw||{})await raw(q,o.raw[q]);save();close();render();toast('Backup restored')}catch{toast('That is not a Szop backup.')}})});
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='faq-q')faqFilter(e.target.value)});
 $('#ss').onclick=e=>{if(e.target.id==='ss')close()};
