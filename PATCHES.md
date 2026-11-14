@@ -19,3 +19,10 @@ UI (`www/index.html`)
 Build
 - `allowBackup=false` + data-extraction rules; debug build is `isDebuggable=false`.
 - CI: llama.cpp pinned to tag `b12387`; Releases only on manual runs; optional private keystore via secrets.
+
+Feature: merged group intro (www/index.html)
+- Starting a group story now runs one short "beat" call per character (where they are, mood, wants, opening words), then one merge call that writes a single opening scene with the user and every character together.
+- Premise precedence: Custom scenario typed on the start sheet > chosen library scenario > a scenario the model invents by merging the cast's own scenarios (saved as the story scenario, so every later turn uses it, not just the first character's).
+- New "Custom scenario (optional)" box on the start sheet (also works for single-character stories).
+- On by default; Settings → "Merge the cast into one opening scene" turns it off. Any failure or Stop falls back to the old intro (scenario opening + each greeting).
+- FAQ entry added under Group chats.
