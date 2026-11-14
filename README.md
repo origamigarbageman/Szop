@@ -9,15 +9,26 @@ Runs a GGUF model on-device with `llama.cpp`. Nothing is uploaded. Models stay i
 
 - **On-device inference** via embedded `llama-server`
 - **No model copying** — opens GGUFs with a persistable file grant
-- **Two local model slots**
+- **Three local ports**
   - Slot 1 (port 9180) — main writer
-  - Slot 2 (port 9181) — physical-state daemon (optional small/Mamba model)
-- **Semantic lore** with local embeddings (optional dedicated embed model on 9182)
+  - Slot 2 (port 9181) — physical-state daemon + optional **local micro-director** when the cloud Reasoner is off
+  - Embed (port 9182) — semantic lore + episodic scene recall
+- **Multi-character group RP**
+  - KV-cache-friendly prompts: shared world/cast/transcript prefix; only the speaker tail changes
+  - **Continue**, **Scene** (narrator/ambient beat), and **Banter / Normal / Story** pace controls
+  - Characters who leave the room (`present=no`) are not auto-picked
+  - Per-character **Voice** field plus private stance/knowledge in the `[Now writing]` tail
+- **Structured story memory** — rolling chronicle plus threads, relationships, knowledge, and kept lines from *all* speakers; **New Scene** folds and soft-resets transient spatial state
+- **Episodic recall** — folded scene cards are embedded (when semantic lore is on) and retrieved by similarity to the current location and recent text
+- **Scene state** — location, time, ambience, zones, per-actor posture/holding; updated after user *and* NPC turns
+- **Semantic lore** keyed off chat history **and** spatial/present cast; optional character-scoped entries
+- **Group transcript format** toggle (single block vs multi-turn `[Name]` messages)
+- **Zero-token repetition guard** — soft constraint against recycled phrases/actions
+- **Optional cloud Reasoner** for beat plans; group speakers get a one-line “upcoming beat” hand-off cue
 - **Janitor-style scripts** (plain text *or* full JavaScript) with a **Script builder** that writes code for small models in tested patches (plan → skeleton → one patch at a time)
 - **In-app FAQ** (Library → FAQ): searchable answers for every feature, with copy-ready script examples
-- **Lorebook creator** with advanced settings — describe a world or paste notes and Szop drafts keyed entries for you to review; per-book and per-entry rules (scan depth, secondary keys, regex, chance, sticky, cooldown, delay, groups, recursion, budgets)
-- **Muse modes** — choose Character, Scenario, Lorebook, Script, Prompt or Anything up front; each mode uses its own format prompt and exports to the matching Library section
-- **Pre-flight physical state** (rules + micro-agent deltas, injected beside the newest turn)
+- **Lorebook creator** with advanced settings — describe a world or paste notes and Szop drafts keyed entries for you to review
+- **Muse modes** — Character, Scenario, Lorebook, Script, Prompt or Anything
 - **Style rules** learned from your 👍 / 👎 ratings
 - **Cloud writer fallback** (OpenRouter etc.) when you want it
 
