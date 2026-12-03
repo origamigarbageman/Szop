@@ -1,11 +1,12 @@
 package com.szop.chat
 
 import android.app.Activity
-import android.app.ActivityManager
-import android.system.OsConstants
-import android.webkit.WebResourceResponse
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,8 +31,6 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.SecureRandom
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -39,6 +38,8 @@ import kotlin.concurrent.thread
  * (document id → /storage/emulated/0/..., readlink, Downloads heuristics).
  */
 class MainActivity : Activity() {
+    private lateinit var szopDb: SzopDb
+    private lateinit var scriptMemDb: ScriptMemDb
     private var proc: Process? = null
     private var modelPfd: ParcelFileDescriptor? = null
     private var modelRealPath: String? = null
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
     private var embedProc: Process? = null
     private var embedPfd: ParcelFileDescriptor? = null
     private var embedRealPath: String? = null
+    @Volatile private var embedHealthy = false
     private val embedLogBuf = StringBuilder()
     private var pickingEmbed = false
     private lateinit var msg: TextView
@@ -61,17 +63,6 @@ class MainActivity : Activity() {
     private val wwwDir get() = File(filesDir, "www")
     private val logBuf = StringBuilder()
     private var killedOnTrim = false
-    // One lock for every start/stop so two quick restarts can never race for the same port.
-    private val serverLock = Any()
-    private val genMain = AtomicInteger(0)
-    private val genDaemon = AtomicInteger(0)
-    private val genEmbed = AtomicInteger(0)
-    // Random per-launch bearer key for the three llama-servers. If chat stops working after this
-    // change, set USE_API_KEY = false first (see README "Local API key").
-    private val USE_API_KEY = true
-    private val localKey: String = ByteArray(24).also { SecureRandom().nextBytes(it) }
-        .joinToString("") { "%02x".format(it) }
-    private fun keyArgs(): List<String> = if (USE_API_KEY) listOf("--api-key", localKey) else emptyList()
 
     /**
      * Swiping the app out of Recents kills our process without running onDestroy, and a
@@ -81,10 +72,9 @@ class MainActivity : Activity() {
      * (SIGTERM) stops it via the trap within one poll interval; stopProc() waits for that.
      */
     private val WATCHDOG_SH = listOf(
-        "PARENT=\$1; PIDF=\$2; shift 2",
+        "PARENT=\$1; shift",
         "\"\$@\" &",
         "CHILD=\$!",
-        "echo \$CHILD > \"\$PIDF\" 2>/dev/null",
         "trap 'kill \$CHILD 2>/dev/null; exit 143' TERM INT HUP",
         "while kill -0 \$PARENT 2>/dev/null && kill -0 \$CHILD 2>/dev/null; do sleep 0.25 2>/dev/null || sleep 1; done",
         "kill \$CHILD 2>/dev/null",
@@ -92,59 +82,35 @@ class MainActivity : Activity() {
         "exit \$?"
     ).joinToString("\n")
 
-    private fun pidFile(tag: String) = File(cacheDir, "szop-$tag.pid")
-
-    private fun launch(args: List<String>, tag: String): Process {
+    private fun launch(args: List<String>): Process {
         val sh = File("/system/bin/sh")
-        try { pidFile(tag).delete() } catch (_: Exception) {}
         val full = if (sh.canExecute())
-            listOf(sh.path, "-c", WATCHDOG_SH, "szop-watch", android.os.Process.myPid().toString(),
-                pidFile(tag).absolutePath) + args
+            listOf(sh.path, "-c", WATCHDOG_SH, "szop-watch", android.os.Process.myPid().toString()) + args
         else args
         return ProcessBuilder(full).redirectErrorStream(true).start()
     }
 
-    private fun alive(pid: Int): Boolean = try { Os.kill(pid, 0); true } catch (_: Exception) { false }
-
-    /**
-     * Stop a server for real. Process.destroy() only reaches the sh wrapper, and if the platform
-     * sends SIGKILL the wrapper's trap never runs and llama-server is orphaned holding its port.
-     * So we signal the actual server pid (from the pidfile) first: SIGTERM, wait, then SIGKILL.
-     * Never call this on the UI thread (it can wait up to ~2 s).
-     */
-    private fun stopProc(p: Process?, tag: String) {
-        val pid = try { pidFile(tag).readText().trim().toInt() } catch (_: Exception) { -1 }
-        if (pid > 1) try { Os.kill(pid, OsConstants.SIGTERM) } catch (_: Exception) {}
-        if (p != null) try { p.destroy() } catch (_: Exception) {}
-        if (p != null) try { p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) {}
-        if (pid > 1) {
-            var i = 0
-            while (alive(pid) && i < 20) { try { Thread.sleep(50) } catch (_: Exception) {}; i++ }
-            if (alive(pid)) try { Os.kill(pid, OsConstants.SIGKILL) } catch (_: Exception) {}
-        }
-        try { pidFile(tag).delete() } catch (_: Exception) {}
-    }
-
-    /** Cheap, safe-on-any-thread variant for lifecycle callbacks: signal, don't wait. */
-    private fun killNow(tag: String) {
-        val pid = try { pidFile(tag).readText().trim().toInt() } catch (_: Exception) { -1 }
-        if (pid > 1) try { Os.kill(pid, OsConstants.SIGTERM) } catch (_: Exception) {}
+    /** SIGTERM the wrapper, then wait (bounded) so a restart can't race the old server for its port. */
+    private fun stopProc(p: Process?) {
+        if (p == null) return
+        try { p.destroy() } catch (_: Exception) {}
+        try { p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) {}
     }
 
     private fun stopAllChildren() {
-        genMain.incrementAndGet(); genDaemon.incrementAndGet(); genEmbed.incrementAndGet()
-        thread { synchronized(serverLock) { stopServer(); stopDaemon(); stopEmbed() } }
+        stopServer(); stopDaemon(); stopEmbed()
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         prefs = getSharedPreferences("szop", MODE_PRIVATE)
+        szopDb = SzopDb(this)
+        scriptMemDb = ScriptMemDb(this)
         // Best effort for normal JVM exits; the sh watchdog covers the SIGKILL-from-Recents case.
         Runtime.getRuntime().addShutdownHook(Thread {
             try { proc?.destroy() } catch (_: Exception) {}
             try { daemonProc?.destroy() } catch (_: Exception) {}
             try { embedProc?.destroy() } catch (_: Exception) {}
-            killNow("main"); killNow("daemon"); killNow("embed")
         })
         msg = TextView(this).apply {
             setTextColor(0xFFF4F5F8.toInt()); textSize = 14f
@@ -155,7 +121,7 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
-            settings.allowContentAccess = false
+            settings.allowContentAccess = true
             // file:// UI must call http://127.0.0.1:9180 API
             if (Build.VERSION.SDK_INT >= 16) {
                 @Suppress("DEPRECATION")
@@ -173,23 +139,6 @@ class MainActivity : Activity() {
                     val u = url.lowercase()
                     // Kojot owns 8080–8082; Szop uses 9180–9182 only
                     return u.contains("://127.0.0.1:808") || u.contains("://localhost:808")
-                }
-                // Defense in depth: the page runs with universal file access (needed so file:// can call
-                // the local servers and keep its localStorage). Refuse any file:// request that is not
-                // our own bundled UI, so a hostile script cannot read other files through the WebView.
-                override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    val uri = request.url
-                    if (uri != null && "file".equals(uri.scheme, true)) {
-                        val ok = try {
-                            File(uri.path ?: "").canonicalPath.startsWith(wwwDir.canonicalPath + File.separator)
-                        } catch (_: Exception) { false }
-                        if (!ok) {
-                            Log.w("szop", "blocked file request: $uri")
-                            return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden",
-                                emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
-                        }
-                    }
-                    return null
                 }
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url?.toString()
@@ -267,15 +216,7 @@ class MainActivity : Activity() {
                     pick()
                 }
             }
-            else -> {
-                if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
-                    // The All-files screen is already open; opening the picker too would bury it.
-                    msg.visibility = View.VISIBLE
-                    web.visibility = View.GONE
-                    msg.text = "Allow \"All files access\" for Szop, then come back and tap here to choose a .gguf."
-                    msg.setOnClickListener { pick() }
-                } else pick()
-            }
+            else -> pick()
         }
         // Restore physical-state daemon if previously configured
         val dPath = prefs.getString("daemon_path", null)
@@ -320,9 +261,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun pick() {
-        // Slot 2 / embed pickers must NOT hide the chat UI (they used to, and nothing brought it back).
-        if (!pickingDaemon && !pickingEmbed) {
+    private fun pick(showWaitUi: Boolean = true) {
+        if (showWaitUi) {
             msg.visibility = View.VISIBLE
             web.visibility = View.GONE
             val all = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
@@ -356,8 +296,7 @@ class MainActivity : Activity() {
             if (pickingDaemon || pickingEmbed) {
                 pickingDaemon = false
                 pickingEmbed = false
-            } else if (modelRealPath != null && proc?.isAlive == true) {
-                // Cancelled while a model is still loaded: go straight back to the chat.
+            } else if (proc?.isAlive == true) {
                 msg.visibility = View.GONE
                 web.visibility = View.VISIBLE
             } else {
@@ -440,13 +379,6 @@ class MainActivity : Activity() {
         return u.lastPathSegment?.substringAfterLast('/') ?: "model.gguf"
     }
 
-    private fun displaySize(u: Uri): Long {
-        return try {
-            contentResolver.query(u, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
-                ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L } ?: -1L
-        } catch (_: Exception) { -1L }
-    }
-
     private fun openFromUri(u: Uri) {
         modelPfd?.close()
         modelPfd = null
@@ -508,7 +440,7 @@ class MainActivity : Activity() {
                 roots.add(File(ext, "Download"))
             } catch (_: Exception) {}
 
-            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried, size = displaySize(u))
+            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried)
             if (found != null) {
                 modelRealPath = found
                 return
@@ -522,8 +454,7 @@ class MainActivity : Activity() {
     }
 
     /** Breadth-first search for a file name under roots, limited depth. */
-    private fun findFileNamed(name: String, roots: List<File>, maxDepth: Int, tried: MutableList<String>, size: Long = -1L): String? {
-        fun match(f: File) = f.isFile && f.name == name && f.canRead() && (size <= 0L || f.length() == size)
+    private fun findFileNamed(name: String, roots: List<File>, maxDepth: Int, tried: MutableList<String>): String? {
         val queue = ArrayDeque<Pair<File, Int>>()
         val seen = HashSet<String>()
         for (r in roots) {
@@ -537,7 +468,7 @@ class MainActivity : Activity() {
             val (dir, depth) = queue.removeFirst()
             checked++
             if (dir.isFile) {
-                if (match(dir)) {
+                if (dir.name == name && dir.canRead()) {
                     tried.add("find:${dir.absolutePath}")
                     return dir.absolutePath
                 }
@@ -546,7 +477,7 @@ class MainActivity : Activity() {
             if (!dir.isDirectory || depth > maxDepth) continue
             val kids = try { dir.listFiles() } catch (_: Exception) { null } ?: continue
             for (f in kids) {
-                if (match(f)) {
+                if (f.isFile && f.name == name && f.canRead()) {
                     tried.add("find:${f.absolutePath}")
                     return f.absolutePath
                 }
@@ -572,7 +503,8 @@ class MainActivity : Activity() {
             val parts = docId.split(":", limit = 2)
             if (parts.size < 2) return null
             val type = parts[0]
-            val relPath = parts[1] // getDocumentId() already returns it decoded
+            val rel = parts[1].replace('%', '%') // already decoded by getDocumentId usually
+            val relPath = Uri.decode(rel)
             when {
                 type.equals("primary", true) -> {
                     File(Environment.getExternalStorageDirectory(), relPath).absolutePath
@@ -632,12 +564,12 @@ class MainActivity : Activity() {
     }
 
     private fun stopServer() {
-        stopProc(proc, "main")
+        stopProc(proc)
         proc = null
     }
 
     private fun stopDaemon() {
-        stopProc(daemonProc, "daemon")
+        stopProc(daemonProc)
         daemonProc = null
     }
 
@@ -647,11 +579,10 @@ class MainActivity : Activity() {
      * Does not serve the WebView (no --path). Optional grammar file if present in assets.
      */
     private fun startDaemon() {
-        val myGen = genDaemon.incrementAndGet()
+        stopDaemon()
         val path = daemonRealPath
         if (path.isNullOrBlank() || !File(path).canRead()) {
             Log.i("szop", "daemon: no model path")
-            thread { synchronized(serverLock) { stopDaemon() } }
             return
         }
         thread {
@@ -666,16 +597,12 @@ class MainActivity : Activity() {
                 val args = mutableListOf(
                     exe.path, "-m", path,
                     "--host", "127.0.0.1", "--port", "9181",
-                    "-c", "2048", "-t", "2", "--jinja", "-np", "1"
-                ) + keyArgs()
+                    "-c", "3072", "-t", "2", "--jinja",
+                    "--flash-attn", if (prefs.getBoolean("flash_attn", false)) "on" else "off"
+                )
                 Log.i("szop", "daemon llama-server -m $path :9181")
-                val p: Process
-                synchronized(serverLock) {
-                    if (genDaemon.get() != myGen) return@thread
-                    stopDaemon()
-                    p = launch(args, "daemon")
-                    daemonProc = p
-                }
+                val p = launch(args)
+                daemonProc = p
                 thread {
                     try {
                         p.inputStream.bufferedReader().forEachLine { line ->
@@ -689,7 +616,6 @@ class MainActivity : Activity() {
                 }
                 // Wait briefly for health
                 repeat(60) {
-                    if (genDaemon.get() != myGen) return@thread
                     if (!p.isAlive) {
                         Log.e("szop", "daemon exited early: ${synchronized(daemonLogBuf){daemonLogBuf.toString().takeLast(400)}}")
                         return@thread
@@ -712,7 +638,8 @@ class MainActivity : Activity() {
     }
 
     private fun stopEmbed() {
-        stopProc(embedProc, "embed")
+        embedHealthy = false
+        stopProc(embedProc)
         embedProc = null
     }
 
@@ -722,7 +649,7 @@ class MainActivity : Activity() {
      */
     private fun startEmbed() {
         if (embedProc?.isAlive == true) return
-        val myGen = genEmbed.incrementAndGet()
+        stopEmbed()
         val path = embedRealPath
         if (path.isNullOrBlank() || !File(path).canRead()) {
             Log.i("szop", "embed: no model path")
@@ -733,19 +660,13 @@ class MainActivity : Activity() {
                 val exe = File(applicationInfo.nativeLibraryDir, "libllama_server.so")
                 if (!exe.exists()) return@thread
                 Log.i("szop", "embed llama-server -m $path :9182")
-                val p: Process
-                synchronized(serverLock) {
-                    if (genEmbed.get() != myGen) return@thread
-                    stopEmbed()
-                    // --embeddings is required for /v1/embeddings; without it the endpoint errors and
-                    // the UI silently falls back to "no semantic lore".
-                    p = launch(listOf(
-                        exe.path, "-m", path,
-                        "--host", "127.0.0.1", "--port", "9182",
-                        "-c", "512", "-t", "2", "--embeddings", "-np", "1"
-                    ) + keyArgs(), "embed")
-                    embedProc = p
-                }
+                val p = launch(listOf(
+                    exe.path, "-m", path,
+                    "--host", "127.0.0.1", "--port", "9182",
+                    "-c", "512", "-t", "2", "--embeddings"
+                ))
+                embedHealthy = false
+                embedProc = p
                 thread {
                     try {
                         p.inputStream.bufferedReader().forEachLine { line ->
@@ -758,8 +679,8 @@ class MainActivity : Activity() {
                     } catch (_: Exception) {}
                 }
                 repeat(90) {
-                    if (genEmbed.get() != myGen) return@thread
                     if (!p.isAlive) {
+                        embedHealthy = false
                         Log.e("szop", "embed exited: ${synchronized(embedLogBuf){embedLogBuf.toString().takeLast(300)}}")
                         return@thread
                     }
@@ -767,6 +688,7 @@ class MainActivity : Activity() {
                         val c = URL("http://127.0.0.1:9182/health").openConnection() as HttpURLConnection
                         c.connectTimeout = 600; c.readTimeout = 600
                         if (c.responseCode == 200) {
+                            embedHealthy = true
                             Log.i("szop", "embed ready on 9182")
                             return@thread
                         }
@@ -799,7 +721,7 @@ class MainActivity : Activity() {
     }
 
     private fun startServer() {
-        val myGen = genMain.incrementAndGet()
+        stopServer()
         logBuf.setLength(0)
         val path = modelRealPath
         if (path.isNullOrBlank() || !File(path).canRead()) {
@@ -820,32 +742,19 @@ class MainActivity : Activity() {
                     runOnUiThread { msg.text = "Missing libllama_server.so. Rebuild APK via Actions." }
                     return@thread
                 }
-                // Cap context by device RAM: a 128k KV cache on a phone just gets the process killed.
-                val ramGb = try {
-                    val mi = ActivityManager.MemoryInfo()
-                    (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
-                    mi.totalMem / (1024L * 1024L * 1024L)
-                } catch (_: Exception) { 8L }
-                val ctxCap = if (ramGb >= 11) 65536 else 32768
-                val nCtx = prefs.getInt("n_ctx", 4096).coerceIn(512, ctxCap)
+                val nCtx = prefs.getInt("n_ctx", 4096).coerceIn(512, 131072)
                 val nThreads = prefs.getInt("n_threads", 4).coerceIn(1, 16)
                 val flashAttn = prefs.getBoolean("flash_attn", false)
                 val args = mutableListOf(
                     exe.path, "-m", path,
                     "--host", "127.0.0.1", "--port", "9180",
-                    "-c", nCtx.toString(), "-t", nThreads.toString(), "--jinja", "-np", "1"
+                    "-c", nCtx.toString(), "-t", nThreads.toString(), "--jinja"
                 )
                 // llama.cpp now requires an explicit value: on | off | auto
                 args.addAll(listOf("--flash-attn", if (flashAttn) "on" else "off"))
-                args.addAll(keyArgs())
                 Log.i("szop", "llama-server -m $path -c $nCtx -t $nThreads fa=$flashAttn")
-                val p: Process
-                synchronized(serverLock) {
-                    if (genMain.get() != myGen) return@thread
-                    stopServer()
-                    p = launch(args, "main")
-                    proc = p
-                }
+                val p = launch(args)
+                proc = p
                 thread {
                     try {
                         p.inputStream.bufferedReader().forEachLine { line ->
@@ -858,7 +767,6 @@ class MainActivity : Activity() {
                     } catch (_: Exception) {}
                 }
                 repeat(300) {
-                    if (genMain.get() != myGen) return@thread
                     if (!p.isAlive) {
                         val tail = synchronized(logBuf) { logBuf.toString().trim().takeLast(1200) }
                         runOnUiThread {
@@ -921,12 +829,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        // Invalidate any in-flight starts, then signal (not wait): the watchdog finishes the job.
-        genMain.incrementAndGet(); genDaemon.incrementAndGet(); genEmbed.incrementAndGet()
-        killNow("main"); killNow("daemon"); killNow("embed")
-        try { proc?.destroy() } catch (_: Exception) {}
-        try { daemonProc?.destroy() } catch (_: Exception) {}
-        try { embedProc?.destroy() } catch (_: Exception) {}
+        stopServer()
+        stopDaemon()
+        stopEmbed()
         try { modelPfd?.close() } catch (_: Exception) {}
         modelPfd = null
         try { daemonPfd?.close() } catch (_: Exception) {}
@@ -976,7 +881,7 @@ class MainActivity : Activity() {
                 "/storage/emulated/0/Downloads/Local_Models",
                 "/sdcard/Download/Local_Models"
             ).forEach { roots.add(File(it)) }
-            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried, size = displaySize(u))
+            val found = findFileNamed(name, roots, maxDepth = 6, tried = tried)
             if (found != null) { try { pfd.close() } catch (_: Exception) {}; return found to null }
         }
         try { pfd.close() } catch (_: Exception) {}
@@ -1026,20 +931,36 @@ class MainActivity : Activity() {
                 .apply()
             runOnUiThread {
                 if (modelRealPath != null) startServer()
+                if (daemonRealPath != null) startDaemon()
             }
+        }
+
+        @JavascriptInterface fun dbLoadAll(): String = szopDb.loadAll()
+        @JavascriptInterface fun dbSaveKv(key: String, jsonVal: String) { szopDb.saveKv(key, jsonVal) }
+        @JavascriptInterface fun dbSaveChat(chatJson: String) { szopDb.saveChat(chatJson) }
+        @JavascriptInterface fun dbDeleteChat(chatId: String) { szopDb.deleteChat(chatId) }
+
+        // Script mem (szop_scripts.db) — scopes are already resolved on the JS side (h:/c:/g:)
+        @JavascriptInterface fun memGet(scope: String, key: String): String =
+            scriptMemDb.get(scope, key) ?: ""
+        @JavascriptInterface fun memSet(scope: String, key: String, value: String, turn: Int) {
+            scriptMemDb.set(scope, key, value, turn)
+        }
+        @JavascriptInterface fun memDel(scope: String, key: String) { scriptMemDb.del(scope, key) }
+        @JavascriptInterface fun memList(scope: String, prefix: String): String =
+            scriptMemDb.list(scope, prefix)
+        @JavascriptInterface fun memSearch(query: String, limit: Int, scope: String): String =
+            scriptMemDb.search(query, limit, scope)
+        @JavascriptInterface fun memRollback(chatId: String, charId: String, fromTurn: Int) {
+            scriptMemDb.rollback(chatId, charId, fromTurn)
         }
 
         @JavascriptInterface
         fun pickModel() { runOnUiThread { pick() } }
 
-        /** Bearer key for the local servers; the page's fetch shim adds it to 127.0.0.1:918x calls. */
-        @JavascriptInterface
-        fun localKey(): String = if (USE_API_KEY) localKey else ""
-
         @JavascriptInterface
         fun useModel(uriStr: String) {
-            // Path resolution can walk thousands of directories: keep it off the UI thread.
-            thread {
+            runOnUiThread {
                 try {
                     openFromUri(Uri.parse(uriStr))
                     prefs.edit()
@@ -1047,14 +968,12 @@ class MainActivity : Activity() {
                         .putString("model_name", displayName(Uri.parse(uriStr)))
                         .putString("model_path", modelRealPath)
                         .apply()
-                    runOnUiThread { startServer() }
+                    startServer()
                 } catch (e: Exception) {
-                    runOnUiThread {
-                        msg.visibility = View.VISIBLE
-                        web.visibility = View.GONE
-                        msg.text = "Could not reopen model:\n${e.message}\nTap to pick again."
-                        msg.setOnClickListener { pick() }
-                    }
+                    msg.visibility = View.VISIBLE
+                    web.visibility = View.GONE
+                    msg.text = "Could not reopen model:\n${e.message}\nTap to pick again."
+                    msg.setOnClickListener { pick() }
                 }
             }
         }
@@ -1064,13 +983,13 @@ class MainActivity : Activity() {
             // Re-use the main file picker flow but tag the result for the daemon
             runOnUiThread {
                 pickingDaemon = true
-                pick()
+                pick(showWaitUi = false)
             }
         }
 
         @JavascriptInterface
         fun useDaemon(uriStr: String) {
-            thread {
+            runOnUiThread {
                 try {
                     openDaemonFromUri(Uri.parse(uriStr))
                     prefs.edit()
@@ -1090,13 +1009,12 @@ class MainActivity : Activity() {
         fun startDaemonJs() { runOnUiThread { startDaemon() } }
 
         @JavascriptInterface
-        fun stopDaemonJs() { genDaemon.incrementAndGet(); thread { synchronized(serverLock) { stopDaemon() } } }
+        fun stopDaemonJs() { runOnUiThread { stopDaemon() } }
 
         @JavascriptInterface
         fun clearDaemonJs() {
-            genDaemon.incrementAndGet()
-            thread {
-                synchronized(serverLock) { stopDaemon() }
+            runOnUiThread {
+                stopDaemon()
                 try { daemonPfd?.close() } catch (_: Exception) {}
                 daemonPfd = null
                 daemonRealPath = null
@@ -1112,13 +1030,13 @@ class MainActivity : Activity() {
         fun pickEmbed() {
             runOnUiThread {
                 pickingEmbed = true
-                pick()
+                pick(showWaitUi = false)
             }
         }
 
         @JavascriptInterface
         fun useEmbed(uriStr: String) {
-            thread {
+            runOnUiThread {
                 try {
                     openEmbedFromUri(Uri.parse(uriStr))
                     prefs.edit()
@@ -1138,20 +1056,11 @@ class MainActivity : Activity() {
         fun startEmbedJs() { runOnUiThread { startEmbed() } }
 
         @JavascriptInterface
-        fun stopEmbedJs() { genEmbed.incrementAndGet(); thread { synchronized(serverLock) { stopEmbed() } } }
+        fun stopEmbedJs() { runOnUiThread { stopEmbed() } }
 
-        /** True once /health on 9182 answers (not merely "process exists"). Called off the UI thread. */
+        /** True once /health on 9182 answers — frontend can poll briefly after start. */
         @JavascriptInterface
-        fun embedReady(): Boolean {
-            if (embedProc?.isAlive != true) return false
-            return try {
-                val c = URL("http://127.0.0.1:9182/health").openConnection() as HttpURLConnection
-                c.connectTimeout = 400; c.readTimeout = 400
-                val ok = c.responseCode == 200
-                c.disconnect()
-                ok
-            } catch (_: Exception) { false }
-        }
+        fun embedReady(): Boolean = embedHealthy && embedProc?.isAlive == true
     }
 
     private var pickingDaemon = false
@@ -1197,3 +1106,171 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
     }
 }
+
+class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, cid TEXT NOT NULL, t INTEGER NOT NULL, json TEXT NOT NULL)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS turns (chat_id TEXT NOT NULL, idx INTEGER NOT NULL, role TEXT NOT NULL, cid TEXT, " +
+            "content TEXT, think TEXT, plan TEXT, phys TEXT, sp0_json TEXT, error TEXT, rating INTEGER DEFAULT 0, PRIMARY KEY (chat_id, idx))"
+        )
+    }
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+
+    @Synchronized fun saveKv(key: String, value: String) {
+        val cv = ContentValues().apply { put("k", key); put("v", value) }
+        writableDatabase.insertWithOnConflict("kv", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    // "json" holds the chat minus its messages (so every chat field round-trips, including future ones);
+    // each message is a row in turns (sp0_json = the exact state snapshot before that turn).
+    @Synchronized fun saveChat(chatJson: String) {
+        val o = JSONObject(chatJson)
+        val id = o.getString("id")
+        val msgs = o.optJSONArray("msgs") ?: JSONArray()
+        o.remove("msgs")
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("id", id); put("cid", o.optString("cid", "")); put("t", o.optLong("t", System.currentTimeMillis()))
+                put("json", o.toString())
+            }
+            db.insertWithOnConflict("chats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            db.delete("turns", "chat_id = ?", arrayOf(id))
+            for (i in 0 until msgs.length()) {
+                val m = msgs.getJSONObject(i)
+                val tv = ContentValues().apply {
+                    put("chat_id", id); put("idx", i)
+                    put("role", m.optString("role", "user")); put("cid", m.optString("cid", ""))
+                    put("content", m.optString("content", "")); put("think", m.optString("think", ""))
+                    put("plan", m.optString("plan", "")); put("phys", m.optString("phys", ""))
+                    put("sp0_json", if (m.has("sp0") && !m.isNull("sp0")) m.get("sp0").toString() else "")
+                    put("error", m.optString("error", "")); put("rating", m.optInt("rating", 0))
+                }
+                db.insert("turns", null, tv)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    @Synchronized fun deleteChat(id: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("turns", "chat_id = ?", arrayOf(id)); db.delete("chats", "id = ?", arrayOf(id))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    @Synchronized fun loadAll(): String {
+        val db = readableDatabase
+        val kv = JSONObject()
+        db.rawQuery("SELECT k, v FROM kv", null).use { c -> while (c.moveToNext()) kv.put(c.getString(0), c.getString(1)) }
+        val turns = HashMap<String, JSONArray>()
+        db.rawQuery("SELECT chat_id, role, cid, content, think, plan, phys, sp0_json, error, rating FROM turns ORDER BY chat_id, idx", null).use { c ->
+            while (c.moveToNext()) {
+                val arr = turns.getOrPut(c.getString(0)) { JSONArray() }
+                val m = JSONObject().put("role", c.getString(1)).put("content", c.getString(3) ?: "")
+                fun opt(i: Int, k: String) { c.getString(i)?.takeIf { it.isNotEmpty() }?.let { m.put(k, it) } }
+                opt(2, "cid"); opt(4, "think"); opt(5, "plan"); opt(6, "phys"); opt(8, "error")
+                c.getString(7)?.takeIf { it.isNotEmpty() }?.let { m.put("sp0", JSONObject(it)) }
+                if (c.getInt(9) != 0) m.put("rating", c.getInt(9))
+                arr.put(m)
+            }
+        }
+        val chats = JSONArray()
+        db.rawQuery("SELECT id, json FROM chats ORDER BY t DESC", null).use { c ->
+            while (c.moveToNext()) {
+                val ch = JSONObject(c.getString(1))
+                ch.put("msgs", turns[c.getString(0)] ?: JSONArray())
+                chats.put(ch)
+            }
+        }
+        return JSONObject().put("empty", kv.length() == 0 && chats.length() == 0).put("kv", kv).put("chats", chats).toString()
+    }
+}
+
+
+/** Separate DB for script memory so a bad script cannot corrupt chats. */
+class ScriptMemDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop_scripts.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS mem (" +
+            "scope TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, t INTEGER NOT NULL DEFAULT 0, " +
+            "PRIMARY KEY (scope, k))"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS mem_scope_t ON mem(scope, t)")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+
+    @Synchronized fun get(scope: String, key: String): String? {
+        readableDatabase.rawQuery(
+            "SELECT v FROM mem WHERE scope = ? AND k = ?", arrayOf(scope, key)
+        ).use { c -> return if (c.moveToFirst()) c.getString(0) else null }
+    }
+
+    @Synchronized fun set(scope: String, key: String, value: String, turn: Int) {
+        val cv = ContentValues().apply {
+            put("scope", scope); put("k", key); put("v", value); put("t", turn)
+        }
+        writableDatabase.insertWithOnConflict("mem", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized fun del(scope: String, key: String) {
+        writableDatabase.delete("mem", "scope = ? AND k = ?", arrayOf(scope, key))
+    }
+
+    @Synchronized fun list(scope: String, prefix: String): String {
+        val arr = JSONArray()
+        val sql = if (prefix.isEmpty())
+            "SELECT k, v, t FROM mem WHERE scope = ? ORDER BY k"
+        else
+            "SELECT k, v, t FROM mem WHERE scope = ? AND k LIKE ? ORDER BY k"
+        val args = if (prefix.isEmpty()) arrayOf(scope) else arrayOf(scope, "$prefix%")
+        readableDatabase.rawQuery(sql, args).use { c ->
+            while (c.moveToNext()) {
+                arr.put(JSONObject().put("k", c.getString(0)).put("v", c.getString(1)).put("t", c.getInt(2)))
+            }
+        }
+        return arr.toString()
+    }
+
+    /** Simple keyword search over key + value text. */
+    @Synchronized fun search(query: String, limit: Int, scope: String): String {
+        val arr = JSONArray()
+        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return list(scope, "")
+        readableDatabase.rawQuery(
+            "SELECT k, v, t FROM mem WHERE scope = ?", arrayOf(scope)
+        ).use { c ->
+            val scored = ArrayList<Pair<Int, JSONObject>>()
+            while (c.moveToNext()) {
+                val k = c.getString(0) ?: ""
+                val v = c.getString(1) ?: ""
+                val hay = ("$k $v").lowercase()
+                var s = 0
+                for (w in words) if (hay.contains(w)) s++
+                if (s > 0) scored.add(Pair(s, JSONObject().put("k", k).put("v", v).put("t", c.getInt(2)).put("score", s)))
+            }
+            scored.sortByDescending { it.first }
+            for (i in 0 until minOf(limit.coerceAtLeast(1), scored.size)) arr.put(scored[i].second)
+        }
+        return arr.toString()
+    }
+
+    /** Remove rows written at or after fromTurn for the given chat/char scopes. */
+    @Synchronized fun rollback(chatId: String, charId: String, fromTurn: Int) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (chatId.isNotEmpty())
+                db.delete("mem", "scope = ? AND t >= ?", arrayOf("h:$chatId", fromTurn.toString()))
+            if (charId.isNotEmpty())
+                db.delete("mem", "scope = ? AND t >= ?", arrayOf("c:$charId", fromTurn.toString()))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+}
+

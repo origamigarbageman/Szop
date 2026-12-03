@@ -2,3 +2,27 @@
 build/
 android/app/src/main/assets/
 android/app/src/main/jniLibs/
+# Models, datasets & backups
+*.gguf
+*.bin
+*.jsonl
+*.jsonl.json
+*.bak
+
+# Android / Gradle build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/local.properties
+*.apk
+*.aab
+
+# Private signing keys (keep debug.keystore only if CI relies on it)
+*.jks
+*.keystore
+!android/app/debug.keystore
+
+# OS / editor noise
+.DS_Store
+*.swp
