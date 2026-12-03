@@ -944,7 +944,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun memGet(scope: String, key: String): String =
             scriptMemDb.get(scope, key) ?: ""
         @JavascriptInterface fun memSet(scope: String, key: String, value: String, turn: Int) {
-            scriptMemDb.set(scope, key, value, turn)
+            scriptMemDb.set(scope, key, value, turn, "")
+        }
+        @JavascriptInterface fun memSet(scope: String, key: String, value: String, turn: Int, chatId: String) {
+            scriptMemDb.set(scope, key, value, turn, chatId)
         }
         @JavascriptInterface fun memDel(scope: String, key: String) { scriptMemDb.del(scope, key) }
         @JavascriptInterface fun memList(scope: String, prefix: String): String =
@@ -1107,16 +1110,25 @@ class MainActivity : Activity() {
     }
 }
 
-class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
+class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, cid TEXT NOT NULL, t INTEGER NOT NULL, json TEXT NOT NULL)")
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS turns (chat_id TEXT NOT NULL, idx INTEGER NOT NULL, role TEXT NOT NULL, cid TEXT, " +
-            "content TEXT, think TEXT, plan TEXT, phys TEXT, sp0_json TEXT, error TEXT, rating INTEGER DEFAULT 0, PRIMARY KEY (chat_id, idx))"
+            "content TEXT, think TEXT, plan TEXT, phys TEXT, sp0_json TEXT, error TEXT, rating INTEGER DEFAULT 0, " +
+            "extra_json TEXT, PRIMARY KEY (chat_id, idx))"
         )
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
+        if (oldV < 2) {
+            try {
+                db.execSQL("ALTER TABLE turns ADD COLUMN extra_json TEXT")
+            } catch (_: Exception) {
+                // column already present
+            }
+        }
+    }
 
     @Synchronized fun saveKv(key: String, value: String) {
         val cv = ContentValues().apply { put("k", key); put("v", value) }
@@ -1125,6 +1137,7 @@ class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
 
     // "json" holds the chat minus its messages (so every chat field round-trips, including future ones);
     // each message is a row in turns (sp0_json = the exact state snapshot before that turn).
+    // extra_json holds DPO / swipe fields: orig, origThink, alts, altIdx, promptSnap, etc.
     @Synchronized fun saveChat(chatJson: String) {
         val o = JSONObject(chatJson)
         val id = o.getString("id")
@@ -1139,8 +1152,15 @@ class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
             }
             db.insertWithOnConflict("chats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
             db.delete("turns", "chat_id = ?", arrayOf(id))
+            val known = setOf("role", "cid", "content", "think", "plan", "phys", "sp0", "error", "rating", "edit")
             for (i in 0 until msgs.length()) {
                 val m = msgs.getJSONObject(i)
+                val extra = JSONObject()
+                val keys = m.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k !in known) extra.put(k, m.get(k))
+                }
                 val tv = ContentValues().apply {
                     put("chat_id", id); put("idx", i)
                     put("role", m.optString("role", "user")); put("cid", m.optString("cid", ""))
@@ -1148,6 +1168,7 @@ class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
                     put("plan", m.optString("plan", "")); put("phys", m.optString("phys", ""))
                     put("sp0_json", if (m.has("sp0") && !m.isNull("sp0")) m.get("sp0").toString() else "")
                     put("error", m.optString("error", "")); put("rating", m.optInt("rating", 0))
+                    put("extra_json", if (extra.length() > 0) extra.toString() else "")
                 }
                 db.insert("turns", null, tv)
             }
@@ -1169,7 +1190,14 @@ class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
         val kv = JSONObject()
         db.rawQuery("SELECT k, v FROM kv", null).use { c -> while (c.moveToNext()) kv.put(c.getString(0), c.getString(1)) }
         val turns = HashMap<String, JSONArray>()
-        db.rawQuery("SELECT chat_id, role, cid, content, think, plan, phys, sp0_json, error, rating FROM turns ORDER BY chat_id, idx", null).use { c ->
+        val hasExtra = try {
+            db.rawQuery("SELECT extra_json FROM turns LIMIT 0", null).use { true }
+        } catch (_: Exception) { false }
+        val sql = if (hasExtra)
+            "SELECT chat_id, role, cid, content, think, plan, phys, sp0_json, error, rating, extra_json FROM turns ORDER BY chat_id, idx"
+        else
+            "SELECT chat_id, role, cid, content, think, plan, phys, sp0_json, error, rating FROM turns ORDER BY chat_id, idx"
+        db.rawQuery(sql, null).use { c ->
             while (c.moveToNext()) {
                 val arr = turns.getOrPut(c.getString(0)) { JSONArray() }
                 val m = JSONObject().put("role", c.getString(1)).put("content", c.getString(3) ?: "")
@@ -1177,6 +1205,18 @@ class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
                 opt(2, "cid"); opt(4, "think"); opt(5, "plan"); opt(6, "phys"); opt(8, "error")
                 c.getString(7)?.takeIf { it.isNotEmpty() }?.let { m.put("sp0", JSONObject(it)) }
                 if (c.getInt(9) != 0) m.put("rating", c.getInt(9))
+                if (hasExtra) {
+                    c.getString(10)?.takeIf { it.isNotEmpty() }?.let { extraStr ->
+                        try {
+                            val extra = JSONObject(extraStr)
+                            val ek = extra.keys()
+                            while (ek.hasNext()) {
+                                val k = ek.next()
+                                if (!m.has(k)) m.put(k, extra.get(k))
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
                 arr.put(m)
             }
         }
@@ -1194,16 +1234,22 @@ class SzopDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop.db", null, 1) {
 
 
 /** Separate DB for script memory so a bad script cannot corrupt chats. */
-class ScriptMemDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop_scripts.db", null, 1) {
+class ScriptMemDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop_scripts.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS mem (" +
             "scope TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, t INTEGER NOT NULL DEFAULT 0, " +
-            "PRIMARY KEY (scope, k))"
+            "chat_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, k))"
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS mem_scope_t ON mem(scope, t)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS mem_scope_chat_t ON mem(scope, chat_id, t)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
+        if (oldV < 2) {
+            try { db.execSQL("ALTER TABLE mem ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''") } catch (_: Exception) {}
+            db.execSQL("CREATE INDEX IF NOT EXISTS mem_scope_chat_t ON mem(scope, chat_id, t)")
+        }
+    }
 
     @Synchronized fun get(scope: String, key: String): String? {
         readableDatabase.rawQuery(
@@ -1211,9 +1257,9 @@ class ScriptMemDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop_scripts.db", null,
         ).use { c -> return if (c.moveToFirst()) c.getString(0) else null }
     }
 
-    @Synchronized fun set(scope: String, key: String, value: String, turn: Int) {
+    @Synchronized fun set(scope: String, key: String, value: String, turn: Int, chatId: String = "") {
         val cv = ContentValues().apply {
-            put("scope", scope); put("k", key); put("v", value); put("t", turn)
+            put("scope", scope); put("k", key); put("v", value); put("t", turn); put("chat_id", chatId)
         }
         writableDatabase.insertWithOnConflict("mem", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -1237,22 +1283,25 @@ class ScriptMemDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop_scripts.db", null,
         return arr.toString()
     }
 
-    /** Simple keyword search over key + value text. */
+    /** Simple keyword search over key + value text (punctuation-stripped, deterministic tie-break). */
     @Synchronized fun search(query: String, limit: Int, scope: String): String {
         val arr = JSONArray()
-        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}_]+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return list(scope, "")
         readableDatabase.rawQuery(
-            "SELECT k, v, t FROM mem WHERE scope = ?", arrayOf(scope)
+            "SELECT k, v, t FROM mem WHERE scope = ? ORDER BY t DESC, k ASC", arrayOf(scope)
         ).use { c ->
             val scored = ArrayList<Pair<Int, JSONObject>>()
             while (c.moveToNext()) {
                 val k = c.getString(0) ?: ""
-                val v = c.getString(1) ?: ""
-                val hay = ("$k $v").lowercase()
+                val rawV = c.getString(1) ?: ""
+                val searchV = if (rawV.startsWith("{\"__szv\":1,\"v\":"))
+                    rawV.removePrefix("{\"__szv\":1,\"v\":").removeSuffix("}")
+                else rawV
+                val hay = ("$k $searchV").lowercase()
                 var s = 0
                 for (w in words) if (hay.contains(w)) s++
-                if (s > 0) scored.add(Pair(s, JSONObject().put("k", k).put("v", v).put("t", c.getInt(2)).put("score", s)))
+                if (s > 0) scored.add(Pair(s, JSONObject().put("k", k).put("v", rawV).put("t", c.getInt(2)).put("score", s)))
             }
             scored.sortByDescending { it.first }
             for (i in 0 until minOf(limit.coerceAtLeast(1), scored.size)) arr.put(scored[i].second)
@@ -1260,15 +1309,15 @@ class ScriptMemDb(ctx: Context) : SQLiteOpenHelper(ctx, "szop_scripts.db", null,
         return arr.toString()
     }
 
-    /** Remove rows written at or after fromTurn for the given chat/char scopes. */
+    /** Remove rows written by this chat at or after fromTurn (never clobbers other chats' char memories). */
     @Synchronized fun rollback(chatId: String, charId: String, fromTurn: Int) {
         val db = writableDatabase
         db.beginTransaction()
         try {
             if (chatId.isNotEmpty())
                 db.delete("mem", "scope = ? AND t >= ?", arrayOf("h:$chatId", fromTurn.toString()))
-            if (charId.isNotEmpty())
-                db.delete("mem", "scope = ? AND t >= ?", arrayOf("c:$charId", fromTurn.toString()))
+            if (charId.isNotEmpty() && chatId.isNotEmpty())
+                db.delete("mem", "scope = ? AND chat_id = ? AND t >= ?", arrayOf("c:$charId", chatId, fromTurn.toString()))
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

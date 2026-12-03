@@ -109,44 +109,61 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 
 const DEFAULT_RULE_PRESETS = [
   {
-    id: 'furry_grounded',
-    name: 'Grounded Furry + Human (Default)',
-    rules: `WORLD & SENSORY RULES:
-- Grounded contemporary or rustic realism ONLY: anthros/furries and humans ONLY. Zero magic, zero mysticism, zero fantasy powers, zero sci-fi/cybernetics unless the user explicitly asks for them.
-- Visceral, unflinching, concrete sensory detail woven INSIDE action (fur/wool/scale/feather/hide texture, temperature contrast, sweat/dampness, weight/balance shifts, ambient sound, natural scent/musk). Never sanitize or fade to black when Tone is Explicit ERP.
-- STRICT SPECIES ANATOMY LOCK:
-  • Hoofed (deer/elk/moose/horse/mule/donkey/bull/bison/sheep/goat/ibex/pronghorn) = hooves/hands/fingers ONLY — NEVER paws, claws, or paw pads.
-  • Avians (hawk/owl/eagle/raven/bird) = feathers/down/plumage/talons ONLY — NEVER fur or pelt.
-  • Reptiles (alligator/gecko/monitor/iguana) = scales/scutes/digits ONLY — NEVER fur (exception: pangolin has scales on back/tail and soft belly fur).
-  • Male canids (wolf/fox/coyote/jackal/dingo/dog) = tapered shaft + swelling knot. Non-canids = NO locking knot.
-  • Female characters = vulva/clit only (no male genitalia unless explicitly stated in prompt).`
+    id: 'grounded_realism',
+    name: 'Grounded Realism (Default)',
+    rules: `WORLD & STYLE RULES:
+- Prefer contemporary or near-contemporary grounded realism unless the user's brief asks for fantasy, sci-fi, historical, or another genre.
+- Concrete sensory detail woven into action (touch, temperature, weight, ambient sound, scent, light). Avoid purple prose and empty abstractions.
+- Track clothing, held items, posture, and distance consistently with the scene state.
+- Never speak, act, or decide for the User. Leave choices open.
+- Match the requested tone (slice, tension, romance, action, horror, comedy, explicit adult, etc.) without drifting into a different mode.`
   },
   {
-    id: 'drama_strict',
-    name: 'Grounded + High Friction Drama',
-    rules: `WORLD & DRAMA RULES:
-- Grounded realism ONLY: furries + humans, zero mystical/fantasy elements.
-- Psychological tension first: conflicting goals, withheld secrets, honest friction, sharp subtext, and firm boundaries.
-- Do NOT smooth over conflict with tidy therapeutic speeches or premature romantic/sexual escalation. Let characters stay guarded, stubborn, or unresolved at the end of a turn.
-- Keep visceral physical grounding (posture, distance, held objects, species body language, room atmosphere) + strict species anatomy accuracy.`
+    id: 'high_friction_drama',
+    name: 'High-Friction Drama',
+    rules: `DRAMA RULES:
+- Psychological tension first: conflicting goals, withheld secrets, honest friction, sharp subtext, firm boundaries.
+- Do not smooth conflict with tidy therapeutic speeches or premature romantic/sexual escalation.
+- Characters may stay guarded, stubborn, or unresolved at the end of a turn.
+- Keep physical grounding (posture, distance, held objects, room atmosphere) tied to the emotional beat.`
   },
   {
-    id: 'sfw_mundane',
-    name: 'Grounded SFW Slice-of-Life',
-    rules: `WORLD & SFW RULES:
-- Grounded realism ONLY: furries + humans, zero mystical/fantasy elements.
-- Strictly clothed and non-sexual throughout. Zero romantic or physical escalation unless the user explicitly steers there.
-- Focus on practical shared tasks, grounded banter, environmental atmosphere, and expressive species body language (ears, tails, wings, posture, hooves/claws/paws accuracy).`
+    id: 'slice_of_life',
+    name: 'Slice-of-Life / Everyday',
+    rules: `SLICE RULES:
+- Everyday practical tasks, banter, and environment over plot fireworks.
+- Keep escalation mild unless the user steers otherwise; no sudden genre shifts.
+- Focus on routine details, small choices, and natural conversation rhythm.
+- Sensory detail stays modest and lived-in (weather, room noise, food, work, fatigue).`
+  },
+  {
+    id: 'genre_open',
+    name: 'Genre-Open (Fantasy / Sci-fi OK)',
+    rules: `GENRE-OPEN RULES:
+- Honor the user's requested setting: fantasy, sci-fi, historical, horror, cyberpunk, mystery, etc.
+- World rules stated in the brief or system card are binding; do not invent powers, tech, or lore that contradict them.
+- Still keep continuity of position, inventory, injuries, and who knows what.
+- Magic/tech should have costs, limits, or consequences when relevant to the scene.`
   },
   {
     id: 'group_cast',
     name: 'Group Cast (Ensemble / Focal)',
     rules: `GROUP CAST RULES:
-- Grounded realism ONLY: furries + humans, zero mystical/fantasy elements, strict species anatomy per cast member.
 - Keep each cast member's voice, physical position, and clothing distinct and consistent with @actors.
-- Respect [Private — Name only] / [Private knowledge]: NEVER narrate a character's hidden knowledge as known by other cast members unless that character explicitly reveals it in dialogue or unmistakable action.
-- Never speak, act, or decide for the user—and in Group Focal, never write dialogue or actions for the other NPC cast members.`
+- Respect [Private — Name only] / [Private knowledge]: NEVER narrate a character's hidden knowledge as known by other cast members unless that character explicitly reveals it.
+- Never speak, act, or decide for the User—and in Group Focal, never write dialogue or actions for the other NPC cast members on a non-speaker turn.
+- Ensemble scenes weave every listed reaction into one continuous third-person passage.`
+  },
+  {
+    id: 'adult_explicit',
+    name: 'Adult / Explicit (Optional)',
+    rules: `ADULT CONTENT RULES (only when the user or tone asks for it):
+- Consensual adult scenes only; track clothing, contact, and pacing from the User's lead.
+- Explicit anatomy is allowed when requested; stay consistent with each character's established body.
+- Never narrate the User's climax or decide their actions; leave room for their next move.
+- Aftercare and emotional beat matter as much as physical detail when the scene cools.`
   }
+];
 ];
 
 // Neutral structural stub: anchors JSON shape, cmpack pipes and 4-line reasoning_content with zero character/trope bleed.
@@ -193,10 +210,14 @@ const PRESETS = [
 ];
 
 const MODE_SPECS = {
-  sfw: {label:'25% SFW / Slice', desc:'Fully clothed, zero escalation, species body language + grounded banter.'},
-  drama: {label:'25% Psych Tension', desc:'Non-sexual psychological drama: conflicting goals, secrets, boundaries, honest friction.',
-    spec:`PSYCH TENSION: strictly non-sexual psychological drama. Each side wants something different (conflicting goals), someone holds a secret, boundaries get tested, and friction stays honest and specific. No romance or sexual escalation unless the user clearly earns it, and even then stay clothed and restrained. Tension rises and falls by turn; nobody resolves it in one reply. Keep the User free to choose: never decide their answer, feelings or next move.`},
-  erp: {label:'50% Graphic ERP', desc:'Consensual adult ERP with explicit anatomy, pacing, clothing tracking, and aftercare.'},
+  slice: {label:'Slice / Everyday', desc:'Everyday tasks, banter, mild stakes; no forced escalation.'},
+  drama: {label:'Psych Tension', desc:'Non-sexual psychological drama: conflicting goals, secrets, boundaries, honest friction.',
+    spec:`PSYCH TENSION: psychological drama without forced sexual escalation. Each side wants something different (conflicting goals), someone holds a secret, boundaries get tested, and friction stays honest and specific. No romance or sexual escalation unless the user clearly earns it. Tension rises and falls by turn; nobody resolves it in one reply. Keep the User free to choose: never decide their answer, feelings or next move.`},
+  romance: {label:'Romance / Soft', desc:'Emotional closeness, attraction, and relationship beats; escalate only with the user.'},
+  action: {label:'Action / Stakes', desc:'Physical danger, pursuit, or high-stakes conflict with clear spatial continuity.'},
+  horror: {label:'Horror / Unease', desc:'Dread, uncertainty, and threat; withhold easy relief; keep sensory detail sharp.'},
+  comedy: {label:'Comedy / Banter', desc:'Wit, timing, and situational humor without breaking character consistency.'},
+  adult: {label:'Adult / Explicit', desc:'Consensual adult content with explicit detail, pacing, clothing tracking, and aftercare when asked.'},
   focal: {label:'Group Focal', desc:'Group sequential: ONE speaker per assistant turn (matches gPrompt in www/index.html); never speak for other cast or the user.',
     spec:`GROUP SEQUENTIAL (gPrompt in www/index.html). The system message is NOT a solo card. Use exactly this layout:
 ${SZOP_DEFSYS}
@@ -383,9 +404,13 @@ const CASTS = {
   slot2_delta: {label:'Slot 2 Delta', special:true, desc:'Flat Name.field=value state-daemon rows (buildDeltaMessages).', spec: MODE_SPECS.slot2_delta.spec}
 };
 const TONES = {
-  sfw: {label:'SFW / Slice', desc: MODE_SPECS.sfw.desc, spec:`TONE = SFW / SLICE: ${MODE_SPECS.sfw.desc} Everyone stays clothed; no romantic or sexual escalation.`},
+  slice: {label:'Slice / Everyday', desc: MODE_SPECS.slice.desc, spec:`TONE = SLICE / EVERYDAY: ${MODE_SPECS.slice.desc} Keep stakes modest; no forced romance or explicit content.`},
   drama: {label:'Psych Drama', desc: MODE_SPECS.drama.desc, spec:`TONE = ${MODE_SPECS.drama.spec}`},
-  erp: {label:'Explicit ERP', desc: MODE_SPECS.erp.desc, spec:`TONE = EXPLICIT ERP: ${MODE_SPECS.erp.desc} Escalate at the pace the User sets; never skip ahead of the User or narrate their climax.`}
+  romance: {label:'Romance', desc: MODE_SPECS.romance.desc, spec:`TONE = ROMANCE: ${MODE_SPECS.romance.desc} Focus on emotional subtext and mutual pacing; never decide the User's feelings.`},
+  action: {label:'Action', desc: MODE_SPECS.action.desc, spec:`TONE = ACTION: ${MODE_SPECS.action.desc} Clear cause-and-effect, spatial continuity, and escalating stakes.`},
+  horror: {label:'Horror', desc: MODE_SPECS.horror.desc, spec:`TONE = HORROR: ${MODE_SPECS.horror.desc} Prefer implication and sensory dread over cheap jumpscares.`},
+  comedy: {label:'Comedy', desc: MODE_SPECS.comedy.desc, spec:`TONE = COMEDY: ${MODE_SPECS.comedy.desc} Humor comes from character and situation, not meta jokes about being an AI.`},
+  adult: {label:'Adult / Explicit', desc: MODE_SPECS.adult.desc, spec:`TONE = ADULT / EXPLICIT: ${MODE_SPECS.adult.desc} Escalate at the pace the User sets; never skip ahead of the User or narrate their climax.`}
 };
 const TURN_CHOICES = [4, 6, 8, 10, 12];
 const rnd = () => Math.random();
@@ -396,7 +421,7 @@ function resolveScene(over = {}){
   const special = isSpecial(cast);
   const sc = {cast, special, tone: null, pov: null, turns: 1, sys: null, rich: false};
   if(special) return sc;
-  sc.tone = TONES[over.tone] ? over.tone : (TONES[state.createTone] ? state.createTone : 'erp');
+  sc.tone = TONES[over.tone] ? over.tone : (TONES[state.createTone] ? state.createTone : 'slice');
   if(cast === 'ensemble') sc.pov = '3rd';
   else if(over.pov === '1st' || over.pov === '3rd') sc.pov = over.pov;
   else if(state.createPov === '1st' || state.createPov === '3rd') sc.pov = state.createPov;
@@ -442,7 +467,7 @@ function buildGenSystem(sc, extra = ''){
   if(!sc.special) parts.push(`Note: keep the '*asterisks* for actions' instruction inside the generated system message when using Szop's DEFSYS header, but ALWAYS write every generated assistant content message in plain prose + "quoted" speech with ZERO *asterisks* (fix_dataset.py adds asterisks at training export).`);
   parts.push(sc.special ? RULES_SPECIAL : CORE_SCHEMA_PROMPT);
   if(!sc.special) parts.push(`ACTIVE RULE PRESET (${getActivePreset().name}):\n${getActiveRulesText()}`);
-  parts.push(`SCHEMA STUB (shape only — NEVER reuse its names, species, setting or phrasing; invent everything fresh):\n${stubFor(sc.cast)}`);
+  parts.push(`SCHEMA STUB (shape only — NEVER reuse its names, identities, setting or phrasing; invent everything fresh):\n${stubFor(sc.cast)}`);
   return parts.join('\n\n');
 }
 function rulesWithPreset(){ return CORE_SCHEMA_PROMPT + '\n\nACTIVE RULE PRESET (' + getActivePreset().name + '):\n' + getActiveRulesText(); }
@@ -462,13 +487,13 @@ let state = {
   batchName: '',
   items: [],
   createCast: 'solo',
-  createTone: 'erp',
+  createTone: 'slice',
   createTurns: 8,
   createPov: 'mix',
   createSysStyle: 'mix',
   createRich: 'mix',
   rulePresets: DEFAULT_RULE_PRESETS.map(x => ({...x})),
-  activeRulePreset: 'furry_grounded',
+  activeRulePreset: 'grounded_realism',
   nextBatchNum: 31,
   createHistory: [],
   createdQueue: [],
@@ -496,10 +521,12 @@ function loadState(){
     if(d.batchName != null) state.batchName = d.batchName;
     if(Array.isArray(d.items)) state.items = d.items.map(x => ({...x, status: x.status === 'run' ? 'pending' : x.status}));
     // ---- migrate older saves (single createMode / povMode / sysStyle / goldJson) ----
-    const OLD = {sfw:['solo','sfw'], drama:['solo','drama'], erp:['solo','erp'], focal:['focal',null], ensemble:['ensemble',null], harness_rich:['solo',null], mem_fold:['mem_fold',null], slot2_delta:['slot2_delta',null]};
+    const OLD = {sfw:['solo','slice'], slice:['solo','slice'], drama:['solo','drama'], erp:['solo','adult'], adult:['solo','adult'], romance:['solo','romance'], action:['solo','action'], horror:['solo','horror'], comedy:['solo','comedy'], focal:['focal',null], ensemble:['ensemble',null], harness_rich:['solo',null], mem_fold:['mem_fold',null], slot2_delta:['slot2_delta',null]};
     if(d.createCast && CASTS[d.createCast]) state.createCast = d.createCast;
     else if(d.createMode && OLD[d.createMode]){ state.createCast = OLD[d.createMode][0]; if(OLD[d.createMode][1]) state.createTone = OLD[d.createMode][1]; if(d.createMode === 'harness_rich') state.createRich = 'always'; }
     if(d.createTone && TONES[d.createTone]) state.createTone = d.createTone;
+    else if(d.createTone === 'sfw') state.createTone = 'slice';
+    else if(d.createTone === 'erp') state.createTone = 'adult';
     if(d.createTurns === 'mix' || TURN_CHOICES.includes(+d.createTurns)) state.createTurns = d.createTurns === 'mix' ? 'mix' : +d.createTurns;
     const pv = d.createPov || d.povMode; if(['mix','1st','3rd'].includes(pv)) state.createPov = pv;
     const ss = d.createSysStyle || d.sysStyle; if(['mix','szop','card'].includes(ss)) state.createSysStyle = ss;
@@ -549,7 +576,7 @@ const BANNED_CRUTCHES = [
   /\bfeel every hot spurt\b/i,
   /\ba [a-z]+ sound (?:leaves|escapes) me\b/i
 ];
-const ACTION_HOLD = /\b(seated|thrusting|strokes?|grinding|driving|riding|kissing|stroking|entering|knotting|finishing)\b/i;
+const ACTION_HOLD = /\b(seated|thrusting|strokes?|grinding|driving|riding|kissing|stroking|entering|finishing|running|climbing|fighting)\b/i;
 const HOOFED_RX = /\b(deer|doe|stag|elk|horse|stallion|percheron|moose|ibex|sheep|pronghorn|bison|bull|mule|caribou|reindeer)\b/i;
 const AVIAN_RX = /\b(hawk|owl|eagle|raven|bird|avian)\b/i;
 const REPTILE_RX = /\b(alligator|gecko|monitor|iguana)\b/i;
@@ -778,10 +805,11 @@ function validateConvo(obj, origObj){
       }
 
       const both = rc + '\n' + content;
-      if(hoofed && /\b(paw|paws|claw|claws|paw pad|paw pads)\b/i.test(both)) errs.push(`A${turn}: hoofed character used paws/claws/pads`);
-      if((avian || reptile) && /\b(fur|underfur|pelt)\b/i.test(both)) errs.push(`A${turn}: avian/reptile character used fur/pelt`);
-      if(!canid && /\b(?:my|the|his)\s+knot\b/i.test(content) && !/\b(rope|cord|hair|muscle|shoulder)\b/i.test(content)) warns.push(`A${turn}: check 'knot' on non-canid`);
-      if(femaleOnly && /\b(?:my|her)\s+(cock|shaft|sheath)\b/i.test(content)) errs.push(`A${turn}: female character has male anatomy`);
+      // Soft continuity hints when a species body plan was established (not furry-only hard fails)
+      if(hoofed && /\b(paw|paws|claw|claws|paw pad|paw pads)\b/i.test(both)) warns.push(`A${turn}: possible limb mismatch for hoofed body plan`);
+      if((avian || reptile) && /\b(fur|underfur|pelt)\b/i.test(both)) warns.push(`A${turn}: possible covering mismatch for avian/reptile body plan`);
+      if(!canid && /\b(?:my|the|his)\s+knot\b/i.test(content) && !/\b(rope|cord|hair|muscle|shoulder)\b/i.test(content)) warns.push(`A${turn}: check anatomy consistency ('knot')`);
+      if(femaleOnly && /\b(?:my|her)\s+(cock|shaft|sheath)\b/i.test(content)) warns.push(`A${turn}: check anatomy consistency with established body`);
     }
   }
   seenBatch.forEach((cnt, s)=>{
@@ -794,7 +822,7 @@ function validateConvo(obj, origObj){
 const RULES_PROMPT = `Follow EVERY rule literally—zero shortcuts, zero invented tags:
 
 1. PROSE & WOVEN SENSORY EXPOSITION (NO TAIL-PADDING):
-- Aim naturally for ~115–175 words per assistant turn by weaving 2–3 concrete physical/environmental sensations INSIDE the action (fur/scale/plumage texture, temperature contrast, weight/balance shift, ambient room/weather sound, scent).
+- Aim naturally for ~115–175 words per assistant turn by weaving 2–3 concrete physical/environmental sensations INSIDE the action (texture, temperature contrast, weight/balance shift, ambient room/weather sound, scent).
 - BANNED: Do NOT freeze old short turns and staple generic atmospheric closing lines onto the end. Every turn must end on a specific physical beat, posture, or spoken line.
 - ZERO RECYCLED SENTENCES OR PARAPHRASES: Never repeat or paraphrase a detail/sentence already stated earlier in the same turn or across turns.
 - BANNED CRUTCHES: Never use "heat pools", "body tightens/draws tight/jerks", "a [adj] sound leaves/escapes me", "I feel every hot spurt", or repetitive "I moan / I gasp" filler.
@@ -811,17 +839,17 @@ const RULES_PROMPT = `Follow EVERY rule literally—zero shortcuts, zero invente
 
 3. GEMMA 4 \`reasoning_content\` & ANATOMY LOCK:
 - Put a tight 4-line checklist (\`State:\`, \`Spatial:\`, \`Sensory:\`, \`Pacing:\`, ~45–75 tokens, strictly in-world, zero meta-rule talk) in \`"reasoning_content"\` on every assistant message. Keep \`"content"\` pure prose with zero \`<think>\` tags.
-- Anatomy: Hoofed (deer/elk/horse/moose/ibex/sheep/pronghorn/bison/bull/mule) = hooves/hands/fingers ONLY (never paws/claws/pads). Avians = feathers/down/talons ONLY (never fur). Reptiles = scales/scutes/digits ONLY (never fur; pangolin has belly fur only). Male canids = knot; non-canids = no knot. Females = vulva/clit only.
+- Anatomy continuity: If a character's body is established (human, anthro, creature, or otherwise), keep limbs, covering, and genitalia consistent with that establishment. Do not invent contradictory body parts mid-scene. Never invent a body type for "You" unless the system or user stated it.
 
 4. POV, NAMES & MIRRORING (hard checks):
 - Follow the POV line in the MODE/STYLE directive. FIRST-PERSON: assistant narrates I ... my ..., the User is "you/your". THIRD-PERSON: assistant narrates Name ... / she / he / they, never "I"/"my" outside "quoted" speech; the User stays "you". Never mix POVs inside one turn.
-- NEVER copy any name, species, setting or phrasing from the SCHEMA STUB into a new scene. The stub only shows FORMAT.
+- NEVER copy any name, identity, setting or phrasing from the SCHEMA STUB into a new scene. The stub only shows FORMAT.
 - "my"/"your" body-part mirroring is a hard error in BOTH user and assistant messages: in a user message "my" is the USER's body and "your" is the CHARACTER's body; in an assistant message "my" is the CHARACTER's body and "your" is the USER's. Wrong: user says "my hands on my chest" for hands on the character's chest (should be "your chest"); assistant says "I tighten your arms around you" (should be "my arms"). Re-read every "hands on / gripping / around / against" phrase before output.
 - Every double quote must be paired on its own line (no unbalanced "), and never repeat the same semicolon-separated clause twice in reasoning_content.`;
 const RULES_SPECIAL = `Follow the MODE FORMAT SPEC above literally. This is a SHORT utility row, not a roleplay turn:
 - Exactly three messages: system, user, assistant. Copy the SYSTEM text from the spec EXACTLY.
 - No reasoning_content key, no <think> tags, no markdown fences, no commentary in the assistant message.
-- Invent fresh character names/species/scene (never reuse any schema-stub detail). Never use "my"/"your" inside state tables or summaries.
+- Invent fresh character names, identities, and scenes (never reuse any schema-stub detail). Never use "my"/"your" inside state tables or summaries.
 - The assistant message follows the exact output grammar in the spec: nothing before or after it.`;
 
 function extractJsonObj(raw){
@@ -851,7 +879,7 @@ const CORE_SCHEMA_PROMPT = RULES_PROMPT + `
 USER IDENTITY & PRONOUN LOCK:
 - The human player is ALWAYS named "You" and roleplays in first person ("I ..."). NEVER assign the player an NPC Cast name, and NEVER put "You" in [Cast].
 - Inside @env and @actors, NEVER describe "You" in 3rd-person ("his/him/himself" or "her/hers/herself"); always use "your/yourself" or neutral phrases ("You|seated|...").
-- NEVER invent a species for "You" (like "wet collie" or "spotted fur") unless the System prompt or User turn explicitly states it.
+- NEVER invent a species or body plan for "You" unless the System prompt or User turn explicitly states it.
 - In Solo scenes, keep the User's addressing of the character consistent across ALL turns ("you/your", never drifting mid-scene to "his/him").
 
 CAUSAL SYNC RULES:
@@ -1508,7 +1536,7 @@ async function processItem(item){
   item.log = 'Sending…';
   render();
   const sys = `You upgrade ONE Szop roleplay training conversation at a time into valid v2 JSONL format. Output ONLY one single valid JSON object (matching {"messages":[...]}) with NO markdown fences and NO commentary.\n\n${rulesWithPreset()}`;
-  const usr = `SCHEMA STUB (follow this exact JSON shape, pipe formatting and reasoning_content style; NEVER reuse its names, setting or phrasing):\n${J.stringify(NEUTRAL_SCHEMA_STUB)}\n\nORIGINAL CONVERSATION TO UPGRADE (keep character name, species, original user text verbatim, plot beats, and FULL turn count):\n${J.stringify(item.orig)}`;
+  const usr = `SCHEMA STUB (follow this exact JSON shape, pipe formatting and reasoning_content style; NEVER reuse its names, setting or phrasing):\n${J.stringify(NEUTRAL_SCHEMA_STUB)}\n\nORIGINAL CONVERSATION TO UPGRADE (keep character name, identity, original user text verbatim, plot beats, and FULL turn count):\n${J.stringify(item.orig)}`;
   try{
     const {obj, res, attempts} = await runWithAutoRepair(
       [{role:'system', content: sys}, {role:'user', content: usr}],
@@ -1619,14 +1647,14 @@ async function sendCreateBatch(txt){
   try{
     setLiveStatus('Planning ' + N + ' scenes…');
     const raw = await callModel([
-      {role:'system', content: `You split one user request into exactly ${N} distinct roleplay-scene briefs. Output ONLY JSON: {"scenes":[{"cast":"solo|focal|ensemble","tone":"sfw|drama|erp","pov":"1st|3rd","turns":4|6|8|10|12,"brief":"..."}]} with exactly ${N} entries.
+      {role:'system', content: `You split one user request into exactly ${N} distinct roleplay-scene briefs. Output ONLY JSON: {"scenes":[{"cast":"solo|focal|ensemble","tone":"slice|drama|romance|action|horror|comedy|adult","pov":"1st|3rd","turns":4|6|8|10|12,"brief":"..."}]} with exactly ${N} entries.
 Selected defaults — cast: ${state.createCast}; tone: ${state.createTone}; pov: ${state.createPov === 'mix' ? 'mix 1st/3rd (about 70/30; group ensemble is always 3rd)' : state.createPov}; turns: ${state.createTurns === 'mix' ? 'mix of 4/6/8/10/12 (vary them)' : state.createTurns}.
 Use the selected default for every entry unless the request says otherwise; where a default is "mix", vary it across the entries. ${isSpecial(state.createCast) ? 'The cast is a utility format, so just write ' + N + ' varied situations (cast/tone/pov/turns are ignored).' : ''}
 Read the request literally:
 - If it assigns specific scenes ("one a X, one a Y"), give each assignment its OWN entry with its own cast/tone/premise.
 - "the rest", "the others", "similar", "same style" = remaining entries share the tone/genre/format/style of the scenes they refer to, but with NEW characters, species, setting and opening beat. NEVER repeat the first scene's premise or characters.
 - If the request names no per-scene split, make ${N} varied takes on the one theme.
-- Each brief: 1–3 concrete sentences (species/gender pairing, setting, premise, tone). Keep any specifics the user gave.`},
+- Each brief: 1–3 concrete sentences (character identity/appearance, setting, premise, tone/genre). Keep any specifics the user gave.`},
       {role:'user', content: txt}
     ], abortCtrl.signal, {temp: 0.7, maxTokens: 1500});
     const p = extractJsonObj(raw);
@@ -1798,7 +1826,7 @@ function resetRulePresets(){
 const CONVERT_SYS = name => `You rewrite ONE roleplay assistant turn from first-person into third-person limited. The character is ${name}; the other person is the User, who stays "you".
 Input is a JSON object {"content": "...", "reasoning_content": "..."}. Output ONLY a JSON object with the same two keys.
 Rules:
-- Narration: "I lean in" -> "${name} leans in" (use ${name} first, then she/he/they for variety; conjugate verbs correctly: leans, catches, freezes). "my paws" -> "her/his/their paws". The User stays "you/your".
+- Narration: "I lean in" -> "${name} leans in" (use ${name} first, then she/he/they for variety; conjugate verbs correctly: leans, catches, freezes). "my hands" -> "her/his/their hands". The User stays "you/your".
 - Every "quoted" dialogue string stays BYTE-FOR-BYTE identical, including its first-person words ("I missed you" stays "I missed you").
 - reasoning_content keeps its four labelled lines (State:/Spatial:/Sensory:/Pacing:) and the same facts, in third person, with no "I"/"my".
 - Keep the same events, order, sensory details and length. Add nothing, drop nothing. No asterisks, no markdown, no commentary.
@@ -2061,7 +2089,7 @@ function render(){
               <button class="btn sm" onclick="inspectChat(${i})">Inspect / Edit</button>
               <button class="btn sm p" onclick="queueChat(${i})">+ Add to Export</button>
             </div>` : ''}
-          </div>`).join('') : `<div class="card"><div class="muted">Pitch a character, species, setting, and vibe below (or ask to tweak the last generated scene). Every reply is auto-checked against Szop's state &amp; anatomy rules.</div></div>`}
+          </div>`).join('') : `<div class="card"><div class="muted">Pitch a character, setting, genre, and vibe below (or ask to tweak the last generated scene). Every reply is auto-checked against Szop's state &amp; continuity rules.</div></div>`}
       </div>
     </div>`;
     dock.innerHTML = `<div class="dock">${running ? `<div class="status-line" id="create-status">${esc(liveStatus || 'Working…')}</div>` : ''}<div class="comp">
@@ -2300,7 +2328,7 @@ async function semanticAuditProbe(cur){
     {role:'system', content: `You are a precision continuity & POV auditor for a roleplay training conversation. Scan the transcript ONLY for REAL defects that simple regexes miss:
 1. [Story memory] contradicting Turn 1 (e.g. memory says they already ordered/ate, then U1 walks in starving and orders fresh).
 2. [Character reactions] in a U-turn blatantly contradicting what happens in that same A-turn (e.g. reaction says she storms out, A-turn keeps her seated).
-3. Unprompted species invented for "You" (e.g. assistant calls You "wet collie" when neither System nor User stated a species for You).
+3. Unprompted body/species invented for "You" when neither System nor User stated one.
 4. Subtle my/your body-part swaps or accidental name leaks ("Corin", "Sable", etc.).
 Output ONLY JSON: {"issues":[{"tag":"A3","rule":"semantic_desync","snippet":"short quote","hint":"precise minimal fix"}]}. Return {"issues":[]} if clean. NEVER flag normal idioms, TV/background mentions, or valid phrasing.`},
     {role:'user', content: `SYSTEM:
