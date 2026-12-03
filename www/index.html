@@ -185,7 +185,7 @@ const K={char:{k:'chars',ti:'name',pv:'tagline',nw:'New character',f:[['name','N
  rule:{k:'rules',ti:'text',pv:'source',nw:'New style rule',f:[['text','Rule (short guidance the Muse will follow)',1],['source','Source']]},
  lorebook:{k:'lorebooks',ti:'name',pv:'description',nw:'New lorebook',f:[['name','Name'],['description','Description']]}};
 const D={chars:ld('chars',null)||[SZOP],scens:ld('scens',[]),prompts:ld('prompts',[]),scripts:ld('scripts',[]),packs:ld('packs',[]),rules:ld('rules',[]),lorebooks:ld('lorebooks',[])};
-let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:2750,scriptTimeout:1500,physTimeout:6000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,thinking:'auto',scriptIsolation:true,preset:'',loreBudget:0,rzMode:'off',rzLast:'plan',rzUrl:'https://openrouter.ai/api/v1',rzKey:'',rzModel:'',rzCtx:'recent',rzBeats:'normal',rzLen:700,rzAmb:4,rzChr:8,rzSto:6,rzLor:3,rzDirect:true,memOn:true,memWords:260,...ld('cfg',{})};
+let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:2750,scriptTimeout:1500,physTimeout:6000,user:'You',me:'',sys:DEFSYS,museSys:CSYS,embed:false,embedTop:4,phys:true,physMode:'auto',embedUrl:'http://127.0.0.1:9182',embedLazy:true,cloud:false,apiKey:'',cloudModel:'',cloudUrl:'https://openrouter.ai/api/v1',min_p:0.05,top_p:1.0,top_k:0,rep_pen:1.05,dry_mult:0.0,dry_base:1.75,dry_len:2,dry_range:2048,n_ctx:4096,n_threads:4,flash_attn:false,thinking:'auto',scriptIsolation:true,preset:'',loreBudget:0,rzMode:'off',rzLast:'plan',rzUrl:'https://openrouter.ai/api/v1',rzKey:'',rzModel:'',rzCtx:'recent',rzBeats:'normal',rzLen:700,rzAmb:4,rzChr:8,rzSto:6,rzLor:3,rzDirect:true,memOn:true,memWords:260,dpoTools:false,hideRatings:false,...ld('cfg',{})};
 // History memory is now budgeted in TOKENS (was characters). Migrate old saves once.
 {const _sv=ld('cfg',{});if(_sv.memUnit!=='tok'){cfg.mem=(_sv.mem!=null)?Math.min(8000,Math.max(1000,Math.round((+_sv.mem||9000)/3.4/250)*250)):2750;cfg.memUnit='tok'}}
 // HARD: never talk to Kojot ports 8080–8082 for local inference
@@ -197,7 +197,7 @@ let cfg={url:'http://127.0.0.1:9180',t:.8,m:512,mem:2750,scriptTimeout:1500,phys
   try{ if(!cfg.cloud && bad(localStorage.getItem('sz.cfg')&&JSON.parse(localStorage.getItem('sz.cfg')).url)){ /* fixed above via cfg */ } }catch{}
 })();
 if(cfg.museSys===OLD_CSYS)cfg.museSys=CSYS;
-let chats=ld('chats',[]),docs=ld('docs',[]),logs=ld('logs',[]),dpo=ld('dpo',[]),muse=ld('muse',null)||{id:'muse',cid:'muse',msgs:[{role:'assistant',content:MUSEHI}]},tab='chats',sub='scens',cur=null,busy=false,ctrl=null,live=null,reading=null,rctrl=null,ed=null,sb=ld('sb',null);
+let chats=ld('chats',[]),docs=ld('docs',[]),logs=ld('logs',[]),dpo=ld('dpo',[]),stateDpo=ld('stateDpo',[]),muse=ld('muse',null)||{id:'muse',cid:'muse',msgs:[{role:'assistant',content:MUSEHI}]},tab='chats',sub='scens',cur=null,busy=false,ctrl=null,live=null,reading=null,rctrl=null,ed=null,sb=ld('sb',null);
 const KV_KEYS=['cfg','docs','logs','dpo','muse','sb'];
 const dbAvail=()=>!!(window.SzopNative&&window.SzopNative.dbLoadAll);
 function save(allChats=false){
@@ -208,13 +208,14 @@ function save(allChats=false){
       for(const k in D)N.dbSaveKv('D.'+k,J.stringify(D[k]));
       N.dbSaveKv('docs',J.stringify(docs));N.dbSaveKv('logs',J.stringify(logs.slice(-500)));
       N.dbSaveKv('dpo',J.stringify(dpo.slice(-2000)));
+      N.dbSaveKv('stateDpo',J.stringify(stateDpo.slice(-2000)));
       N.dbSaveKv('muse',J.stringify(muse));N.dbSaveKv('sb',J.stringify(sb));
       if(allChats)chats.forEach(x=>N.dbSaveChat(J.stringify(x)));
       else if(cur&&cur!=='muse'){const x=chats.find(y=>y.id===cur);if(x)N.dbSaveChat(J.stringify(x))}
       return;
     }catch(e){console.warn('[Szop] SQLite save failed, using localStorage',e)}
   }
-  try{LS.setItem('sz.cfg',J.stringify(cfg));for(const k in D)LS.setItem('sz.'+k,J.stringify(D[k]));LS.setItem('sz.chats',J.stringify(chats));LS.setItem('sz.docs',J.stringify(docs));LS.setItem('sz.logs',J.stringify(logs.slice(-500)));LS.setItem('sz.dpo',J.stringify(dpo.slice(-2000)));LS.setItem('sz.muse',J.stringify(muse));LS.setItem('sz.sb',J.stringify(sb))}catch{toast('Storage is full. Export a backup and delete old chats.')}
+  try{LS.setItem('sz.cfg',J.stringify(cfg));for(const k in D)LS.setItem('sz.'+k,J.stringify(D[k]));LS.setItem('sz.chats',J.stringify(chats));LS.setItem('sz.docs',J.stringify(docs));LS.setItem('sz.logs',J.stringify(logs.slice(-500)));LS.setItem('sz.dpo',J.stringify(dpo.slice(-2000)));LS.setItem('sz.stateDpo',J.stringify(stateDpo.slice(-2000)));LS.setItem('sz.muse',J.stringify(muse));LS.setItem('sz.sb',J.stringify(sb))}catch{toast('Storage is full. Export a backup and delete old chats.')}
 }
 // Android: SQLite is the source of truth. First run with an empty DB migrates the existing localStorage data into it.
 function hydrateFromDb(){
@@ -226,7 +227,7 @@ function hydrateFromDb(){
     const c=pj('cfg');if(c)cfg={...cfg,...c};
     for(const k in D){const v=pj('D.'+k);if(v!==undefined)D[k]=v}
     const dd=pj('docs');if(dd)docs=dd;const lg=pj('logs');if(lg)logs=lg;
-    const dp=pj('dpo');if(dp)dpo=dp;
+    const dp=pj('dpo');if(dp)dpo=dp;const sdp=pj('stateDpo');if(sdp)stateDpo=sdp;
     const mu=pj('muse');if(mu)muse=mu;const sx=pj('sb');if(sx)sb=sx;
     if(Array.isArray(res.chats))chats=res.chats;
     // Migrate packs / lorebooks / characters to v2 shape
@@ -588,7 +589,7 @@ const spNew=()=>({location:'',distance:'',tension:'',vibe:'',props:[],transition
 const spClone=v=>v==null?null:J.parse(J.stringify(v));
 function spClean(v,max=100){
   let s=String(v==null?'':v).replace(/\s+/g,' ').trim().replace(/^["'*_`]+|["'*_`]+$/g,'').replace(/[.;,]+$/,'').trim();
-  if(!s||/^(unchanged|no change|same|n\/a|na|unknown|\?+|-+|null|undefined|not mentioned|unspecified)$/i.test(s)) return null;
+  if(!s||/^(?:\(?unset\)?|unchanged|no change|same|n\/a|na|unknown|\?+|-+|null|undefined|not mentioned|not stated|unspecified)$/i.test(s)) return null;
   return s.slice(0,max);
 }
 function spResolveName(sp,raw,ctx){
@@ -767,17 +768,46 @@ function parseSpatialHeuristics(text,ctx){
   return out;
 }
 
-// Stage 2 — micro-agent prompt: only what CHANGED, flat key=value lines
-function buildDeltaMessages(sp,lastMsgs,ctx){
-  const sys='You are a continuity auditor for a roleplay. Compare the CURRENT STATE with the LAST MESSAGES and output ONLY what CHANGED.\n'+
-    'One change per line: Name.field=value or env.field=value (output "none" if nothing changed).\n'+
-    'Scene fields: location, distance, tension (1-10), vibe (nature of the tension), props (include owner/place), transition (one line: what just happened), remember (injuries, secrets, constraints to keep consistent).\n'+
-    'Person fields: posture, clothing, holding, contact, physiological (breath, arousal, stamina, injury), emotional (mood/intent), markers. Use Name.present=no when someone leaves.\n'+
+function spDeltaPack(sp){
+  sp = sp || spNew();
+  const lines = ['@env'];
+  for(const f of ['location','distance','tension','vibe']){
+    lines.push('env.'+f+'='+(sp[f] ? cmCell(sp[f],160) : '(unset)'));
+  }
+  lines.push('env.props='+(sp.props&&sp.props.length ? cmCell(sp.props.join(', '),240) : '(unset)'));
+  if(sp.transition) lines.push('env.transition='+cmCell(sp.transition,240));
+  if(sp.remember) lines.push('env.remember='+cmCell(sp.remember,240));
+  const acts = Object.entries(sp.actors||{});
+  if(acts.length){
+    const cols = ['name','posture','clothing','holding','emotional'];
+    for(const [,a] of acts){
+      if(a.contact && !cols.includes('contact')) cols.push('contact');
+      if(a.physiological && !cols.includes('physiological')) cols.push('physiological');
+      if(a.markers && !cols.includes('markers')) cols.push('markers');
+    }
+    lines.push('@actors n='+acts.length);
+    lines.push('#'+cols.join('|'));
+    for(const [name,a] of acts){
+      lines.push(cols.map(c=>c==='name'?cmCell(name,40):(a[c]?cmCell(a[c],140):(c==='posture'||c==='clothing'||c==='emotional'?'(unset)':''))).join('|'));
+    }
+  }
+  return lines.join('\n');
+}
+// Stage 2 — micro-agent prompt: changed fields + (unset) baseline fields evidenced in the text
+function buildDeltaMessages(sp,lastMsgs,ctx,opts={}){
+  const sys='You are a continuity auditor for a roleplay. Compare CURRENT STATE with SCENE PREMISE and LAST MESSAGES.\n'+
+    'Output ONLY lines for fields that CHANGED, PLUS any "(unset)" field that is clearly established in the text.\n'+
+    'One change per line: Name.field=value or env.field=value (output "none" ONLY if nothing changed and no unset field is evidenced).\n'+
+    'Never guess or invent unstated details (do not make up clothing or items not mentioned).\n'+
+    'Scene fields: location, distance, tension (1-10), vibe (mood/atmosphere), props (visible items or features like campfire, mug on table), transition (one short line: what just happened), remember (injuries, promises, constraints).\n'+
+    'Person fields: posture, clothing, holding, contact, physiological (breath, injury, warmth, arousal), emotional (mood/intent), markers. Use Name.present=no when someone leaves.\n'+
     'Facts only. No story, no commentary, no thinking.\n'+
-    'Example:\nenv.transition=Mira stood up and closed the door\nMira.posture=standing by the door\nMira.emotional=wary, listening';
-  const state=spPack(sp,false)||'(empty — infer from the messages)';
+    'Example 1 (filling unset fields):\nenv.location=forest clearing by a campfire\nenv.props=crackling campfire, tin mug\nenv.vibe=quiet, watchful\nYou.posture=sitting on a log by the fire\nMira.clothing=heavy wool cloak\n'+
+    'Example 2 (small change):\nenv.transition=Mira stood up and closed the door\nMira.posture=standing by the door\nMira.emotional=wary, listening';
+  const state=spDeltaPack(sp);
+  const premise=(opts&&opts.premise&&!(sp&&sp.location))?'\n\nSCENE PREMISE\n'+String(opts.premise).replace(/\s+/g,' ').trim().slice(0,360):'';
   const tr=(lastMsgs||[]).filter(m=>m&&m.content).slice(-3).map(m=>(m.role==='user'?ctx.user:(m._name||ctx.char))+': '+String(m.content).trim().slice(0,1200)).join('\n\n');
-  return [{role:'system',content:sys},{role:'user',content:'CURRENT STATE\n'+state+'\n\nLAST MESSAGES\n'+(tr||'(none)')+'\n\nCHANGES:'}];
+  return [{role:'system',content:sys},{role:'user',content:'CURRENT STATE\n'+state+premise+'\n\nLAST MESSAGES\n'+(tr||'(none)')+'\n\nCHANGES:'}];
 }
 // Flat line grammar: tiny, single-line rules (fine for small instruct Transformers). Cast names are listed so they are not misspelled.
 function buildDeltaGrammar(sp,ctx){
@@ -2580,10 +2610,12 @@ function render(){const v=$('#v'),ch=cur&&CH(),keep=$('#in')?$('#in').value:'',m
    if(m.role==='user')return`<div class="m u">${e?ed:md(m.content)}${e?'':`<div class="acts"><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button><button class="ib" data-a="rew" data-i="${i}" aria-label="Rewind to before this message">${ic('rew')}</button></div>`}</div>`;
    const wait=busy&&last&&!m.content,sp=(m.ensemble||(isGroup(ch)&&!m.cid))?{name:'Scene',id:'_scene'}:((m.cid&&C(m.cid))||c);
    const nAlts=(m.alts&&m.alts.length)||0; const altNav=(!mu&&!e&&nAlts>1)?`<button class="ib" data-a="altprev" data-i="${i}" aria-label="Previous take">‹</button><span style="font:12px var(--ui);color:var(--fg2);min-width:3.2em;text-align:center">${(m.altIdx||0)+1} / ${nAlts}</span><button class="ib" data-a="altnext" data-i="${i}" aria-label="Next take">›</button>`:'';
-   const canDpoSwipe=nAlts>1&&(m.alts||[]).some(x=>x.rating===1)&&(m.alts||[]).some(x=>x.rating===-1);
-   const rateBtns=!mu&&!e&&m.content?`${altNav}<button class="rate ${m.rating===1?'on-up':''}" data-a="rate" data-i="${i}" data-v="1" aria-label="Thumbs up">👍</button><button class="rate ${m.rating===-1?'on-dn':''}" data-a="rate" data-i="${i}" data-v="-1" aria-label="Thumbs down">👎</button>${canDpoSwipe?`<button class="btn sm" data-a="dpocapture" data-i="${i}">Save DPO pair</button>`:''}`:'';
+   const canDpoSwipe=cfg.dpoTools&&nAlts>1&&(m.alts||[]).some(x=>x.rating===1)&&(m.alts||[]).some(x=>x.rating===-1);
+   const showThumbs=!cfg.hideRatings||cfg.dpoTools;
+   const rateBtns=!mu&&!e&&m.content?`${altNav}${showThumbs?`<button class="rate ${m.rating===1?'on-up':''}" data-a="rate" data-i="${i}" data-v="1" aria-label="Thumbs up">👍</button><button class="rate ${m.rating===-1?'on-dn':''}" data-a="rate" data-i="${i}" data-v="-1" aria-label="Thumbs down">👎</button>`:''}${canDpoSwipe?`<button class="btn sm" data-a="dpocapture" data-i="${i}">Save DPO pair</button>`:''}`:'';
+   const cloudTakeBtn=!mu&&!e&&last&&i>0&&m.content&&cfg.dpoTools&&cloudAvail()?`<button class="btn sm" data-a="cloudtake" data-i="${i}" title="Generate a Cloud take into swipes for DPO comparison">Cloud take</button>`:'';
    const physNote=(!mu&&m.think?`<details class="phys"><summary><b>Thought</b></summary><div style="white-space:pre-wrap;margin-top:6px">${esc(m.think)}</div></details>`:'')+(!mu&&m.phys?`<div class="phys"><b>State</b> ${esc(m.phys)}</div>`:'')+(!mu&&m.plan?`<details class="phys"><summary><b>Scene plan</b></summary><div style="white-space:pre-wrap;margin-top:6px">${esc(m.plan)}</div></details>`:'');
-   return`<div class="m a"><div class="who">${av(sp,'s',last?busy?'live think':'live':'')}${esc(sp.name)}</div><div class="body"${last?' id="live"':''}>${wait||(busy&&last&&m.think&&!m.content)?`<span class="think">${esc(sp.name)} is thinking…</span>`:e?ed:md(m.content)}</div>${physNote}${m.error?`<div class="err">Couldn't reach the model: ${esc(m.error)}. Check the server address in Settings.</div>`:''}${!e&&!(busy&&last)?`<div class="acts"><button class="ib" data-a="cp" data-i="${i}" aria-label="Copy">${ic('copy')}</button><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button>${last&&i>0?`<button class="ib" data-a="regen" aria-label="Regenerate">${ic('redo')}</button>`:''}${mu&&m.content?`<button class="ib" data-a="museexp" data-i="${i}" aria-label="Export">${ic('exp')}</button>`:''}${rateBtns}</div>`:''}${mu&&last&&i>0&&!busy&&m.content?museSaveBar(i):''}</div>`}).join('')+(mu?museBottom():'')+(rzNow&&!mu?`<div class="m a"><div class="body"><span class="think">${esc(rzNow)}</span></div></div>`:'')+'</div>';
+   return`<div class="m a"><div class="who">${av(sp,'s',last?busy?'live think':'live':'')}${esc(sp.name)}</div><div class="body"${last?' id="live"':''}>${wait||(busy&&last&&m.think&&!m.content)?`<span class="think">${esc(sp.name)} is thinking…</span>`:e?ed:md(m.content)}</div>${physNote}${m.error?`<div class="err">Couldn't reach the model: ${esc(m.error)}. Check the server address in Settings.</div>`:''}${!e&&!(busy&&last)?`<div class="acts"><button class="ib" data-a="cp" data-i="${i}" aria-label="Copy">${ic('copy')}</button><button class="ib" data-a="edit" data-i="${i}" aria-label="Edit">${ic('edit')}</button>${last&&i>0?`<button class="ib" data-a="regen" aria-label="Regenerate">${ic('redo')}</button>`:''}${cloudTakeBtn}${mu&&m.content?`<button class="ib" data-a="museexp" data-i="${i}" aria-label="Export">${ic('exp')}</button>`:''}${rateBtns}</div>`:''}${mu&&last&&i>0&&!busy&&m.content?museSaveBar(i):''}</div>`}).join('')+(mu?museBottom():'')+(rzNow&&!mu?`<div class="m a"><div class="body"><span class="think">${esc(rzNow)}</span></div></div>`:'')+'</div>';
   memMark(ch,v);live=$('#live');$('#ft').innerHTML=`<div class="dock">${!mu?`<div id="status" class="hint" style="max-width:720px;margin:0 auto 6px;${ch.scriptStatus?'':'display:none'}">${esc(ch.scriptStatus||'')}</div>`+dockBar(ch):''}<div class="comp"><textarea id="in" rows="1" placeholder="${mu?esc(musePh()):'Write as '+esc(cfg.user)+'…'}" enterkeyhint="send"></textarea><button class="send" id="go" data-a="go" aria-label="Send"></button></div></div>`;
   const x=$('#in');x.value=keep;x.oninput=()=>{x.style.height='auto';x.style.height=Math.min(x.scrollHeight,150)+'px';$('#go').disabled=!busy&&!x.value.trim()};x.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&matchMedia('(hover:hover)').matches){ev.preventDefault();send()}};x.oninput();setBusy(busy);v.scrollTop=v.scrollHeight;return}
  $('#hb').innerHTML=`<button class="ib" data-a="settings" aria-label="Settings">${ic('gear')}</button>`;$('#ttl').textContent={chats:'Stories',chars:'Characters',lib:'Library'}[tab];
@@ -2617,26 +2649,12 @@ function insightsView(){
     <button class="btn p" data-a="proposrules" ${canDistill?'':'disabled'}>Propose style rules from ratings</button>
   </div>
   ${recent.length?recent.map(x=>`<div class="card"><div class="t"><b>${x.rating===1?'👍':'👎'} ${esc(x.charName||'—')}</b><small>${esc((x.text||'').slice(0,180))}${(x.text||'').length>180?'…':''}</small></div></div>`).join(''):'<div class="empty" style="padding:20px"><p>No ratings yet. Open a story and tap 👍 or 👎 on a reply.</p></div>'}
-  <div class="sec" style="margin-top:20px">DPO pairs</div>
-  <p class="hint">Preference pairs for training (TRL / Axolotl / Szop Forge). Edit pairs come from rewriting a reply; swipe pairs from 👍 vs 👎 regenerations.</p>
-  <div class="row" style="gap:10px;margin-bottom:10px;flex-wrap:wrap">
-    <span class="tag">Total ${(dpo||[]).length}</span>
-    <span class="tag">Edit ${edits.length}</span>
-    <span class="tag">Swipe ${swipes.length}</span>
-  </div>
-  <div class="row end" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">
-    <button class="btn sm" data-a="dpoexp" data-k="trl" ${(dpo||[]).length?'':'disabled'}>Export TRL JSONL</button>
-    <button class="btn sm" data-a="dpoexp" data-k="szop" ${(dpo||[]).length?'':'disabled'}>Export Szop / Gemma JSONL</button>
-    <button class="btn sm r" data-a="dpoclear" ${(dpo||[]).length?'':'disabled'}>Clear pairs</button>
-  </div>
-  ${dpoRecent.length?dpoRecent.map((x)=>{
-    const ch=esc((x.chosen&&x.chosen.content||'').slice(0,120));
-    const rj=esc((x.rejected&&x.rejected.content||'').slice(0,120));
-    const pr=(x.prompt||[]).slice(-1)[0];
-    const ps=esc(String(pr&&pr.content||'').slice(0,100));
-    const ix=(dpo||[]).indexOf(x);
-    return `<div class="card" style="display:block"><div class="row" style="justify-content:space-between"><b>${x.source==='edit'?'Edit':'Swipe'} · ${esc(x.charName||'')}</b><button class="ib" data-a="dpodel" data-i="${ix}" aria-label="Delete">${ic('x')}</button></div><small style="display:block;margin-top:4px;color:var(--fg3)">Prompt: ${ps}${(pr&&pr.content||'').length>100?'…':''}</small><small style="display:block;margin-top:4px;color:var(--leaf)">Chosen: ${ch}${(x.chosen&&x.chosen.content||'').length>120?'…':''}</small><small style="display:block;margin-top:2px;color:var(--red)">Rejected: ${rj}${(x.rejected&&x.rejected.content||'').length>120?'…':''}</small></div>`;
-  }).join(''):'<div class="empty" style="padding:16px"><p>No DPO pairs yet. Edit a reply, or regenerate and rate takes with 👍 / 👎.</p></div>'}`
+  <div class="card" style="margin-top:16px;display:block">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><b>Training &amp; DPO tools</b><small style="display:block">${cfg.dpoTools?'Active in chats & Scene':'Hidden from RP UI'} · ${(dpo||[]).length} writer · ${(stateDpo||[]).length} state</small></div>
+      <button class="btn sm p" data-a="dpomenu">Open menu</button>
+    </div>
+  </div>`
 }
 function activeRulesBlock(){
   const rows=(D.rules||[]).filter(r=>r.active!==0&&(r.text||'').trim()).slice(0,8);
@@ -2696,6 +2714,7 @@ function dpoPush(pair){
   save();
 }
 function dpoFromEdit(ch, m, i, newContent){
+  if(!cfg.dpoTools) return;
   const orig = m.orig;
   if(orig==null) return;
   if(String(newContent||'').trim()===String(orig||'').trim()) return;
@@ -2711,6 +2730,7 @@ function dpoFromEdit(ch, m, i, newContent){
   });
 }
 function dpoMaybeFromSwipe(ch, m, i){
+  if(!cfg.dpoTools) return;
   const alts = m.alts||[];
   if(alts.length<2) return;
   const ups = alts.filter(a=>a.rating===1);
@@ -2720,14 +2740,98 @@ function dpoMaybeFromSwipe(ch, m, i){
   const rejected = dns[dns.length-1];
   const prompt = chosen.promptSnap || m.promptSnap || reconstructPromptSnap(ch, i);
   dpoPush({
-    source:'swipe',
+    source: chosen.fromCloud ? 'cloud_swipe' : 'swipe',
     msgKey: (ch.id||'')+':'+i+':swipe',
     chatId: ch.id,
     charName: (C(ch.cid)||{}).name||'',
     prompt,
-    chosen: {content: chosen.content||'', ...(chosen.think?{reasoning_content:chosen.think}:{})},
+    chosen: {content: chosen.content||'', ...(chosen.think?{reasoning_content:chosen.think}:{...(chosen.fromCloud?{staleThink:true}:{})})},
     rejected: {content: rejected.content||'', ...(rejected.think?{reasoning_content:rejected.think}:{})}
   });
+}
+const cloudAvail=()=>!!(rzConfigured()||(cfg.cloud&&cfg.apiKey&&cfg.cloudModel));
+async function cloudDirect(msgs,o={}){
+  if(rzConfigured()) return await rzCall(msgs,{max:o.max||700,temp:o.temp??0.65,timeout:o.timeout||75000,signal:o.signal});
+  if(cfg.cloud&&cfg.apiKey&&cfg.cloudModel){
+    const body={model:cfg.cloudModel,messages:msgs,stream:false,max_tokens:o.max||700,temperature:o.temp??0.65};
+    const r=await fetch(writerBase()+'/chat/completions',{method:'POST',headers:writerHeaders(),signal:o.signal,body:J.stringify(body)});
+    if(!r.ok) throw Error('HTTP '+r.status);
+    const j=await r.json();
+    return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
+  }
+  throw Error('No Cloud model configured (Cloud Writer or Reasoner).');
+}
+function spDiffLines(before,after){
+  const b=before||spNew(),a=after||spNew(),lines=[];
+  for(const f of ['location','distance','tension','vibe','transition','remember']){
+    const av=String(a[f]||''),bv=String(b[f]||'');
+    if(av!==bv&&av) lines.push('env.'+f+'='+av);
+  }
+  const ap=(a.props||[]).join(', '),bp=(b.props||[]).join(', ');
+  if(ap!==bp&&ap) lines.push('env.props='+ap);
+  const bAct=b.actors||{},aAct=a.actors||{};
+  for(const [name,ac] of Object.entries(aAct)){
+    const bc=bAct[name]||{};
+    for(const f of SP_ACTOR_FIELDS){
+      const av=String(ac[f]||''),bv=String(bc[f]||'');
+      if(av!==bv&&av) lines.push(name+'.'+f+'='+av);
+    }
+  }
+  for(const name of Object.keys(bAct)) if(!aAct[name]) lines.push(name+'.present=no');
+  return lines.length?lines.slice(0,12).join('\n'):'none';
+}
+function stateDpoPush(ch,snap,spEdited){
+  if(!snap||!snap.prompt) return false;
+  const chosenTxt=spDiffLines(snap.spBefore,spEdited);
+  const rejTxt=String(snap.raw||'none').trim()||'none';
+  if(chosenTxt===rejTxt) return false;
+  stateDpo.push({
+    id:uid(),ts:Date.now(),source:'state_edit',chatId:ch.id,charName:(C(ch.cid)||{}).name||'',
+    prompt:snap.prompt,
+    chosen:[{role:'assistant',content:chosenTxt}],
+    rejected:[{role:'assistant',content:rejTxt}]
+  });
+  if(stateDpo.length>2000) stateDpo=stateDpo.slice(-2000);
+  return true;
+}
+function stateDpoDownload(kind){
+  if(!(stateDpo||[]).length) return toast('No Slot-2 State DPO pairs yet.');
+  const lines=kind==='sft'
+    ? stateDpo.map(p=>J.stringify({messages:[...p.prompt,p.chosen[0]]}))
+    : stateDpo.map(p=>J.stringify({prompt:p.prompt,chosen:p.chosen,rejected:p.rejected}));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'application/x-jsonlines'}));
+  a.download=kind==='sft'?'szop-slot2-sft.jsonl':'szop-slot2-dpo.jsonl';
+  a.click();
+  toast('Exported '+stateDpo.length+' Slot-2 pairs');
+}
+function dpoMenu(){
+  const edits=(dpo||[]).filter(x=>x.source==='edit').length;
+  const swipes=(dpo||[]).filter(x=>x.source==='swipe'||x.source==='cloud_swipe').length;
+  const dpoRecent=(dpo||[]).slice(-6).reverse();
+  const sRecent=(stateDpo||[]).slice(-6).reverse();
+  sheet(`<h2>Training &amp; DPO</h2>
+    <p class="hint">Keep off for distraction-free roleplay; turn on when harvesting preference pairs or testing Cloud takes.</p>
+    <label class="ck"><input type="checkbox" id="dpo-on"${cfg.dpoTools?' checked':''} onchange="cfg.dpoTools=this.checked;save();render()"> Enable DPO &amp; Cloud harvest tools (chat + Scene)</label>
+    <label class="ck"><input type="checkbox" id="dpo-nothumb"${cfg.hideRatings?' checked':''} onchange="cfg.hideRatings=this.checked;save();render()"> Hide 👍/👎 buttons in chat when DPO tools are off</label>
+    <div class="sec" style="margin-top:14px">Writer DPO (${(dpo||[]).length})</div>
+    <p class="hint">Edit ${edits} · Swipe / Cloud ${swipes}. Captures promptSnap + chosen vs rejected prose.</p>
+    <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+      <button class="btn sm" data-a="dpoexp" data-k="trl" ${(dpo||[]).length?'':'disabled'}>Export TRL JSONL</button>
+      <button class="btn sm" data-a="dpoexp" data-k="szop" ${(dpo||[]).length?'':'disabled'}>Export Szop / Gemma</button>
+      ${typeof forgeExport==='function'?'<button class="btn sm p" data-a="fgexp" data-k="bundle">Export Forge bundle</button>':''}
+      <button class="btn sm r" data-a="dpoclear" ${(dpo||[]).length?'':'disabled'}>Clear</button>
+    </div>
+    ${dpoRecent.map(x=>{const ix=(dpo||[]).indexOf(x);return`<div class="card" style="display:block"><div class="row" style="justify-content:space-between"><b>${esc(x.source||'')} · ${esc(x.charName||'')}</b><button class="ib" data-a="dpodel" data-i="${ix}" aria-label="Delete">${ic('x')}</button></div><small style="color:var(--leaf)">Chosen: ${esc((x.chosen&&x.chosen.content||'').slice(0,110))}</small><small style="display:block;color:var(--red)">Rejected: ${esc((x.rejected&&x.rejected.content||'').slice(0,110))}</small></div>`}).join('')}
+    <div class="sec" style="margin-top:14px">Slot-2 State DPO (${(stateDpo||[]).length})</div>
+    <p class="hint">Separate from Writer DPO. Built from your Scene state edits or Cloud teacher approvals.</p>
+    <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+      <button class="btn sm" data-a="sdpoexp" data-k="dpo" ${(stateDpo||[]).length?'':'disabled'}>Export Slot-2 DPO</button>
+      <button class="btn sm" data-a="sdpoexp" data-k="sft" ${(stateDpo||[]).length?'':'disabled'}>Export Slot-2 SFT</button>
+      <button class="btn sm r" data-a="sdpoclear" ${(stateDpo||[]).length?'':'disabled'}>Clear</button>
+    </div>
+    ${sRecent.map(x=>{const ix=(stateDpo||[]).indexOf(x);return`<div class="card" style="display:block"><div class="row" style="justify-content:space-between"><b>State · ${esc(x.charName||'')}</b><button class="ib" data-a="sdpodel" data-i="${ix}" aria-label="Delete">${ic('x')}</button></div><small style="color:var(--leaf)">Chosen: ${esc(((x.chosen&&x.chosen[0]&&x.chosen[0].content)||'').replace(/\n+/g,' · ').slice(0,110))}</small><small style="display:block;color:var(--red)">Rejected: ${esc(((x.rejected&&x.rejected[0]&&x.rejected[0].content)||'').replace(/\n+/g,' · ').slice(0,110))}</small></div>`}).join('')}
+    <div class="row end" style="margin-top:12px"><button class="btn p" data-a="x">Done</button></div>`);
 }
 function altSnapshot(m){
   return {content:m.content||'', think:m.think||'', plan:m.plan||'', phys:m.phys||'', rating:m.rating||0, promptSnap:m.promptSnap||null, error:m.error||''};
@@ -3023,29 +3127,78 @@ async function resolveStateBeforeGen(ch, c, signal){
   ch.spatial = sp;
   if(a) a.phys = spSummary(sp);
 }
+function stripThinkDelta(s){
+  return String(s||'')
+    .replace(/<think>[\s\S]*?<\/think>/gi,'')
+    .replace(/<\|channel>thought\b[\s\S]*?<channel\|>/gi,'')
+    .replace(/<think>[\s\S]*$/gi,'')
+    .trim();
+}
 // Stage 2 — async post-reply audit: current state + last 3 messages (including the reply that just finished).
 async function auditStateAsync(ch, c, target){
   if(!cfg.phys || ch.id==='muse' || cfg.physMode==='script' || !target || !target.content) return;
   const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character'};
   const sp = ch.spatial ? spClone(ch.spatial) : spNew();
   spEnsure(sp, ctx.user); castChars(ch).forEach(x=>spEnsure(sp, x.name)); if(!isGroup(ch)) spEnsure(sp, ctx.char);
-  const last3 = ch.msgs.filter(m=>m.content).slice(-3).map(m=>({role:m.role,content:m.content,_name:m.role==='user'?ctx.user:(((m.cid&&C(m.cid))||c||{}).name||ctx.char)}));
-  const msgs = buildDeltaMessages(sp, last3, ctx);
+  const sObj = byId('scens', ch.scid);
+  const premise = mac(ch.scene || (sObj ? (sObj.title+'. '+sObj.setting) : (c&&c.scenario)||''), c);
+  const last3 = ch.msgs.filter(m=>m.content).slice(-3).map(m=>({role:m.role,content:m.content,_name:m.role==='user'?ctx.user:(m.ensemble?'Scene':(((m.cid&&C(m.cid))||c||{}).name||ctx.char))}));
+  const msgs = buildDeltaMessages(sp, last3, ctx, {premise});
   const ac = new AbortController(); auditCtrl = ac;
-  const tm = setTimeout(()=>ac.abort(), Math.max(8000, +cfg.physTimeout||0));
-  const opts = {t:0.1, m:280, grammar:buildDeltaGrammar(sp,ctx), stop:['\n\n','CURRENT STATE','LAST MESSAGES'], signal:ac.signal};
+  const timeoutMs = Math.max(15000, +cfg.physTimeout||0);
+  const tm = setTimeout(()=>ac.abort(), timeoutMs);
+  const opts = {t:0.1, m:320, grammar:buildDeltaGrammar(sp,ctx), stop:['\n\n','CURRENT STATE','LAST MESSAGES'], signal:ac.signal};
+  const callDaemonSafe = async ()=>{
+    try{
+      const r = await llmDaemonOnly(msgs, opts);
+      if(r) return r;
+    }catch(e){
+      if(ac.signal.aborted) throw e;
+    }
+    // Retry once without GBNF grammar (handles models/builds that reject grammar or emit blank under it)
+    const noG = {...opts}; delete noG.grammar;
+    return await llmDaemonOnly(msgs, noG);
+  };
+  const callMainSafe = async ()=>{
+    try{
+      const r = await llmPhysFallback(msgs, opts);
+      if(r) return r;
+    }catch(e){
+      if(ac.signal.aborted) throw e;
+    }
+    const noG = {...opts}; delete noG.grammar;
+    return await llmPhysFallback(msgs, noG);
+  };
+  const t0 = Date.now();
   try{
     const mode = cfg.physMode || 'auto';
-    let out;
-    if(mode==='main') out = await llmPhysFallback(msgs, opts);
-    else if(mode==='daemon') out = await llmDaemonOnly(msgs, opts);
-    else { try{ out = await llmDaemonOnly(msgs, opts) }catch(e){ if(ac.signal.aborted) throw e; out = await llmPhysFallback(msgs, opts) } } // auto: Slot 2, else same model sequentially (after streaming finished)
-    if(ac.signal.aborted) return;
-    if(spApply(sp, unpackDeltas(out), ctx)){
-      ch.spatial = sp; target.phys = spSummary(sp); save();
-      if(cur===ch.id && !busy) render();
+    let out = '', via = mode;
+    if(mode==='main'){ out = await callMainSafe(); via='main'; }
+    else if(mode==='daemon'){ out = await callDaemonSafe(); via='Slot 2'; }
+    else {
+      try{ out = await callDaemonSafe(); via='Slot 2'; }
+      catch(e){ if(ac.signal.aborted) throw e; out = await callMainSafe(); via='main (Slot 2 offline)'; }
     }
-  }catch(e){ if(!ac.signal.aborted) console.warn('async audit skipped:', e&&e.message||e) }
+    if(ac.signal.aborted) return;
+    const clean = stripThinkDelta(out);
+    const spBefore = spClone(sp);
+    const deltas = unpackDeltas(clean);
+    const n = spApply(sp, deltas, ctx);
+    const ms = Date.now() - t0;
+    ch.lastAudit = n
+      ? `${via} updated ${n} field${n===1?'':'s'} (${(ms/1000).toFixed(1)}s)`
+      : `${via} returned ${/^none\b/i.test(clean)?'none':'0 usable fields'} (${(ms/1000).toFixed(1)}s)`;
+    ch.lastAuditSnap = { prompt: snapPrompt(msgs), raw: clean || 'none', spBefore, spAfter: spClone(sp), ts: Date.now() };
+    if(n){
+      ch.spatial = sp; if(target) target.phys = spSummary(sp); save();
+      if(cur===ch.id && !busy) render();
+    } else save();
+  }catch(e){
+    const msg = ac.signal.aborted ? `timed out after ${(timeoutMs/1000).toFixed(0)}s` : (e&&e.message||'error');
+    ch.lastAudit = 'skipped: ' + msg;
+    save();
+    if(!ac.signal.aborted) console.warn('async audit skipped:', msg);
+  }
   finally{ clearTimeout(tm); if(auditCtrl===ac) auditCtrl=null }
 }
 
@@ -3089,7 +3242,8 @@ function startChat(c,sc,pk,extra){
     lorebookIds:(extra&&extra.lorebookIds)||(pack&&pack.lorebookIds?pack.lorebookIds.slice():(c.lorebookIds||[]).slice()),
     scriptIds:(extra&&extra.scriptIds)||(pack&&pack.scriptIds?pack.scriptIds.slice():(c.scriptIds||[]).slice()),
     msgs:g?[{role:'assistant',content:mac(g,c)}]:[]};
-  chats.unshift(ch);cur=ch.id;save();render()
+  chats.unshift(ch);cur=ch.id;save();render();
+  if(ch.msgs.length && cfg.phys && cfg.physMode!=='script') auditStateAsync(ch,c,ch.msgs[0]); /* solo-boot */
 }
 function send(){const e=$('#in'),t=e.value.trim(),ch=CH();if(!t||busy)return;if(ch.id==='muse'&&!museMode())muse.mode='free';e.value='';if(isGroup(ch)){ch.msgs.push({role:'user',content:t});ch.t=Date.now();save();if(gcfg(ch).auto)runGroup(ch);else{render();toast('Tap a character to reply')}return}ch.msgs.push({role:'user',content:t},{role:'assistant',content:''});ch.t=Date.now();save();run(ch)}
 async function run(ch){if(isGroup(ch)&&ch.msgs.at(-1)&&ch.msgs.at(-1).role==='assistant')return runGroupRegen(ch);const a=ch.msgs.at(-1),c=C(ch.cid);a.error='';ctrl=new AbortController();setBusy(true);render();let raf=0,pr=null;
@@ -3488,6 +3642,7 @@ function startGroup(c,sc,pk,castIds,opts){
     scriptIds:opts.scriptIds||(pack&&pack.scriptIds?pack.scriptIds.slice():[]),
     msgs};
   chats.unshift(ch);cur=ch.id;save();render();
+  if(ch.msgs.length && cfg.phys && cfg.physMode!=='script') auditStateAsync(ch,c,ch.msgs[0]); /* grp-boot */
 }
 const gBar=(ch,extra='')=>`<div class="gbar"><span class="hint" style="margin:0 4px 0 0;align-self:center">${gcfg(ch).auto?'Speak:':'Who replies?'}</span>${castChars(ch).map(c=>`<button class="btn sm" data-a="gspeak" data-id="${c.id}">${esc(c.name)}</button>`).join('')}${extra}</div>`;
 function gSceneHtml(ch){
@@ -4430,8 +4585,9 @@ function settings(){
         <p class="hint">Current: <b>${esc(info.daemonName||'none')}</b> ${dStatus}</p>
         <div class="row" style="flex-wrap:wrap;gap:6px">
           <button class="btn p" data-a="pickdaemon">Choose Mamba / second model</button>
-          ${info.daemonName?`<button class="btn sm" data-a="startdaemon">Start</button><button class="btn sm" data-a="stopdaemon">Stop</button><button class="btn sm r" data-a="cleardaemon">Unload</button>`:''}
+          ${info.daemonName?`<button class="btn sm" data-a="startdaemon">Start</button><button class="btn sm" data-a="stopdaemon">Stop</button><button class="btn sm" data-a="testdaemon">Test</button><button class="btn sm r" data-a="cleardaemon">Unload</button>`:''}
           ${dRec}
+          <span id="dm-tst" class="hint" style="margin:0;width:100%"></span>
         </div>
         <p class="hint">Second independent GGUF on port 9181. Best for MambaHermes or any small state-tracker (≤1–3B). Used for physical-state updates so the main writer stays free. Completely separate from Slot 1 — swap either without touching the other.</p>`;
     }else{
@@ -4541,10 +4697,11 @@ function settings(){
       </div>
     </details>
     <div class="hint" id="tst"></div>
-    <div class="row"><button class="btn" data-a="faq">Help &amp; FAQ</button><button class="btn" data-a="test">Test connection</button><button class="btn" data-a="bak">Export backup</button><button class="btn" data-a="rst">Import backup</button><span style="flex:1"></span><button class="btn p" data-a="setok">Done</button></div>`)}
+    <div class="row"><button class="btn" data-a="faq">Help &amp; FAQ</button><button class="btn" data-a="dpomenu">Training &amp; DPO</button><button class="btn" data-a="test">Test connection</button><button class="btn" data-a="bak">Export backup</button><button class="btn" data-a="rst">Import backup</button><span style="flex:1"></span><button class="btn p" data-a="setok">Done</button></div>`)}
 
-function sceneSave(ch){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;if(document.querySelector('.sc-pr')){ch.promptIds=[...document.querySelectorAll('.sc-pr:checked')].map(e=>e.value);ch.lorebookIds=[...document.querySelectorAll('.sc-lb:checked')].map(e=>e.value);ch.scriptIds=[...document.querySelectorAll('.sc-sc:checked')].map(e=>e.value)}if($('#c-phys')){const sp2=spParseEditor($('#c-phys').value,{user:cfg.user||'You',char:(C(ch.cid)||{}).name||'Character'});ch.spatial=sp2;const lu=[...ch.msgs].reverse().find(x=>x.role==='user');if(lu)lu.sp0=spClone(sp2)};memSceneRead(ch);if($('#c-rz'))ch.rz=$('#c-rz').value;if($('#g-auto')||$('#g-mode')||document.querySelector('.g-know')){const talk={};document.querySelectorAll('.g-talk').forEach(s=>talk[s.dataset.id]=s.value);const know={...(ch.castKnow||{})};document.querySelectorAll('.g-know').forEach(t=>{know[t.dataset.id]=t.value});ch.castKnow=know;ch.group={...gcfg(ch),auto:$('#g-auto')?$('#g-auto').value==='1':gcfg(ch).auto,max:$('#g-max')?(+$('#g-max').value||3):gcfg(ch).max,mode:$('#g-mode')?($('#g-mode').value||'ensemble'):(gcfg(ch).mode||'ensemble'),rels:$('#g-rels')?$('#g-rels').value:(gcfg(ch).rels||''),talk}}}
-function scene(){const ch=CH();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true),1)}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines and an <code>@actors</code> table with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p>${memSceneHtml(ch)}${rzConfigured()?SEL('c-rz','Reasoner for this story',[['','Follow Settings'],['off','Off for this story (nothing is sent to the cloud)']],ch.rz||''):''}${gSceneHtml(ch)}
+let _sceneOrigTxt='';
+function sceneSave(ch){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;if(document.querySelector('.sc-pr')){ch.promptIds=[...document.querySelectorAll('.sc-pr:checked')].map(e=>e.value);ch.lorebookIds=[...document.querySelectorAll('.sc-lb:checked')].map(e=>e.value);ch.scriptIds=[...document.querySelectorAll('.sc-sc:checked')].map(e=>e.value)}if($('#c-phys')){const sp2=spParseEditor($('#c-phys').value,{user:cfg.user||'You',char:(C(ch.cid)||{}).name||'Character'});if($('#c-sdpo')&&$('#c-sdpo').checked&&ch.lastAuditSnap){if(stateDpoPush(ch,ch.lastAuditSnap,sp2))toast('Saved Slot-2 DPO pair')}ch.spatial=sp2;const lu=[...ch.msgs].reverse().find(x=>x.role==='user');if(lu)lu.sp0=spClone(sp2)};memSceneRead(ch);if($('#c-rz'))ch.rz=$('#c-rz').value;if($('#g-auto')||$('#g-mode')||document.querySelector('.g-know')){const talk={};document.querySelectorAll('.g-talk').forEach(s=>talk[s.dataset.id]=s.value);const know={...(ch.castKnow||{})};document.querySelectorAll('.g-know').forEach(t=>{know[t.dataset.id]=t.value});ch.castKnow=know;ch.group={...gcfg(ch),auto:$('#g-auto')?$('#g-auto').value==='1':gcfg(ch).auto,max:$('#g-max')?(+$('#g-max').value||3):gcfg(ch).max,mode:$('#g-mode')?($('#g-mode').value||'ensemble'):(gcfg(ch).mode||'ensemble'),rels:$('#g-rels')?$('#g-rels').value:(gcfg(ch).rels||''),talk}}}
+function scene(){const ch=CH();const spTxt=ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true);_sceneOrigTxt=spTxt;const showCloudState=cfg.dpoTools&&cloudAvail();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',spTxt,1)}${showCloudState?`<div class="row" style="margin:-6px 0 8px;gap:6px;flex-wrap:wrap">${ch.lastAuditSnap?`<button class="btn sm p" data-a="cloudaudit" data-k="teacher" title="Runs Cloud on Slot 2's exact last3 prompt for clean DPO">Cloud teacher (Slot 2 prompt)</button>`:''}<button class="btn sm" data-a="cloudaudit" data-k="full" title="Reads the full story to repair state for live play">Cloud fix (full story)</button><button class="btn sm" data-a="state_rev" id="c-srev" hidden>Revert</button></div><div id="c-smsg" class="hint" style="margin:-2px 0 8px"></div>${ch.lastAuditSnap?`<label class="ck" style="margin-bottom:10px"><input type="checkbox" id="c-sdpo"> Save changes as Slot-2 DPO pair (chosen = edited diff, rejected = Slot 2 output)</label>`:''}`:''}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines and an <code>@actors</code> table with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p>${ch.lastAudit?`<p class="hint" style="margin-top:-6px"><b>Last Slot 2 audit:</b> ${esc(ch.lastAudit)}</p>`:''}${memSceneHtml(ch)}${rzConfigured()?SEL('c-rz','Reasoner for this story',[['','Follow Settings'],['off','Off for this story (nothing is sent to the cloud)']],ch.rz||''):''}${gSceneHtml(ch)}
 <div class="sec" style="margin-top:12px">Active prompts</div>${D.prompts.length?D.prompts.map(x=>`<label class="ck"><input type="checkbox" class="sc-pr" value="${x.id}"${(ch.promptIds||[]).includes(x.id)?' checked':''}> ${esc(x.name)}</label>`).join(''):'<p class="hint">None</p>'}
 <div class="sec" style="margin-top:10px">Active lorebooks</div>${D.lorebooks.length?D.lorebooks.map(x=>`<label class="ck"><input type="checkbox" class="sc-lb" value="${x.id}"${(ch.lorebookIds||[]).includes(x.id)?' checked':''}> ${esc(x.name)} <span class="tag">${x.scope||'global'}</span></label>`).join(''):'<p class="hint">None</p>'}
 <div class="sec" style="margin-top:10px">Active scripts</div>${D.scripts.length?D.scripts.map(x=>`<label class="ck"><input type="checkbox" class="sc-sc" value="${x.id}"${(ch.scriptIds||[]).includes(x.id)?' checked':''}> ${esc(x.name)}</label>`).join(''):'<p class="hint">None</p>'}
@@ -4601,8 +4758,65 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='rate'){const m=ch.msgs[i],v=+t.dataset.v;m.rating=m.rating===v?0:v; if(m.alts&&m.alts.length&&m.altIdx!=null&&m.alts[m.altIdx]) m.alts[m.altIdx].rating=m.rating; const c=C(ch.cid)||{};logs.push({id:uid(),ts:Date.now(),chatId:ch.id,charName:c.name,text:(m.content||'').slice(0,600),rating:m.rating,model:cfg.url});if(logs.length>500)logs=logs.slice(-500); if(m.alts&&m.alts.length>1) dpoMaybeFromSwipe(ch,m,i); save();render();toast(m.rating===1?'Kept as good example':m.rating===-1?'Marked as bad':'Rating cleared')}
  else if(a==='proposrules'){proposeRulesFromRatings()}
  else if(a==='dpoexp'){dpoDownload(k||'trl')}
- else if(a==='dpoclear'){if(!dpo.length)return; dpo=[]; save(); render(); toast('DPO pairs cleared')}
- else if(a==='dpodel'){if(Number.isFinite(i)&&dpo[i]){dpo.splice(i,1); save(); render()}}
+ else if(a==='dpomenu'){dpoMenu()}
+ else if(a==='dpoclear'){if(!dpo.length)return; dpo=[]; save(); if($('#sh').querySelector('#dpo-on'))dpoMenu(); else render(); toast('DPO pairs cleared')}
+ else if(a==='dpodel'){if(Number.isFinite(i)&&dpo[i]){dpo.splice(i,1); save(); if($('#sh').querySelector('#dpo-on'))dpoMenu(); else render()}}
+ else if(a==='sdpoexp'){stateDpoDownload(k||'dpo')}
+ else if(a==='sdpoclear'){if(!stateDpo.length)return; stateDpo=[]; save(); dpoMenu(); toast('Slot-2 DPO pairs cleared')}
+ else if(a==='sdpodel'){if(Number.isFinite(i)&&stateDpo[i]){stateDpo.splice(i,1); save(); dpoMenu()}}
+ else if(a==='state_rev'){const ta=$('#c-phys');if(ta){ta.value=_sceneOrigTxt;const rv=$('#c-srev');if(rv)rv.hidden=true;const sm=$('#c-smsg');if(sm)sm.textContent='Reverted.'}}
+ else if(a==='cloudaudit'){
+   if(!ch||!cloudAvail()) return toast('Configure a Cloud model first.');
+   const sm=$('#c-smsg'),ta=$('#c-phys'),sd=$('#c-sdpo'),rv=$('#c-srev');
+   if(sm){sm.style.color='var(--fg2)';sm.textContent=k==='teacher'?'Asking Cloud on Slot 2 prompt…':'Asking Cloud over full story…'}
+   try{
+     const c=C(ch.cid)||{name:'Character'};
+     const ctx={user:cfg.user||'You',char:c.name};
+     let baseSp=spParseEditor(ta?ta.value:'',ctx)||spNew();
+     let out='';
+     if(k==='teacher'&&ch.lastAuditSnap){
+       baseSp=spClone(ch.lastAuditSnap.spBefore)||baseSp;
+       out=await cloudDirect(ch.lastAuditSnap.prompt,{max:360,temp:0.1});
+     }else{
+       const sObj=byId('scens',ch.scid);
+       const premise=mac(ch.scene||(sObj?(sObj.title+'. '+sObj.setting):(c.scenario||'')),c);
+       const hist=ch.msgs.filter(m=>m.content).slice(-20).map(m=>({role:m.role,content:m.content,_name:m.role==='user'?ctx.user:(m.ensemble?'Scene':(((m.cid&&C(m.cid))||c).name||ctx.char))}));
+       const mem=memBlock(ch);
+       const msgs=buildDeltaMessages(baseSp,hist,ctx,{premise:(mem?mem+'\n':'')+premise});
+       msgs[1].content=msgs[1].content.replace('LAST MESSAGES','RECENT STORY (up to 20 turns)');
+       out=await cloudDirect(msgs,{max:450,temp:0.1});
+     }
+     const clean=stripThinkDelta(out),spCand=spClone(baseSp);
+     spEnsure(spCand,ctx.user);castChars(ch).forEach(x=>spEnsure(spCand,x.name));if(!isGroup(ch))spEnsure(spCand,ctx.char);
+     const n=spApply(spCand,unpackDeltas(clean),ctx);
+     if(ta) ta.value=spPack(spCand,true);
+     if(rv) rv.hidden=false;
+     if(sd) sd.checked=(k==='teacher');
+     if(sm){sm.style.color=n?'var(--leaf)':'var(--amber)';sm.textContent=n?`Proposed ${n} field update(s). Review above, then tap Done to apply.`:'Cloud returned no changes ('+clean.slice(0,80)+').'}
+   }catch(err){if(sm){sm.style.color='var(--red)';sm.textContent='Cloud audit failed: '+(err.message||'error')}}
+ }
+ else if(a==='cloudtake'){
+   if(busy||!ch||!cloudAvail()) return;
+   const m=ch.msgs[i]; if(!m||m.role!=='assistant'||!m.content) return;
+   const c=C(m.cid||ch.cid)||{name:'Character'};
+   ensureAlts(m);
+   ctrl=new AbortController(); setBusy(true); toast('Generating Cloud take…');
+   try{
+     let msgs=m.promptSnap;
+     if(!msgs||!msgs.length){
+       const pr=isGroup(ch)?await gPrompt(c,ch):await prompt(c,ch);
+       msgs=pr.messages; if(pr.dispose)try{pr.dispose()}catch{}
+     }
+     const raw=await cloudDirect(msgs,{max:cfg.m||512,temp:cfg.t??0.8,signal:ctrl.signal});
+     const f=splitThink(raw);
+     if(!f.text) throw Error('Cloud returned empty text');
+     m.alts.push({content:f.text,think:f.think||'',plan:'',phys:m.phys||'',rating:0,promptSnap:snapPrompt(msgs),fromCloud:true});
+     m.altIdx=m.alts.length-1;
+     applyAlt(m,m.alts[m.altIdx]);
+     save(); toast('Cloud take added (swipe ‹ › to compare & rate for DPO)');
+   }catch(err){if(err.name!=='AbortError')toast('Cloud take failed: '+(err.message||'error'))}
+   finally{ctrl=null;setBusy(false);render()}
+ }
  else if(a==='importRulesToMuse'){
    const block=activeRulesBlock();
    if(!block){toast('No active style rules to import');return}
@@ -4686,12 +4900,23 @@ else if(a==='rew'){if(busy)return;const m0=ch.msgs[i];if(m0&&m0.sp0!==undefined)
  else if(a==='usedaemon'){try{SzopNative.useDaemon(t.dataset.uri);toast('Loading Slot 2…')}catch(e){toast('Could not load Slot 2')}}
  else if(a==='startdaemon'){try{SzopNative.startDaemonJs();toast('Starting Slot 2…')}catch(e){toast('Could not start')}}
  else if(a==='stopdaemon'){try{SzopNative.stopDaemonJs();toast('Slot 2 stopped')}catch(e){toast('Could not stop')}}
+ else if(a==='testdaemon'){
+   const x=$('#dm-tst'); if(x){x.style.color='var(--fg2)';x.textContent='Testing Slot 2 (campfire probe)…'}
+   try{
+     const sp=spEnsure(spEnsure(spNew(),'You'),'Mira');
+     const msgs=buildDeltaMessages(sp,[{role:'user',content:'I sit down on a log by the crackling campfire and pull my coat tighter.'}],{user:'You',char:'Mira'},{premise:'Night in a pine clearing.'});
+     const t0=Date.now();
+     let out=''; try{out=await llmDaemonOnly(msgs,{t:0.1,m:200,grammar:buildDeltaGrammar(sp,{user:'You',char:'Mira'}),stop:['\n\n'],signal:AbortSignal.timeout(15000)})}catch{out=await llmDaemonOnly(msgs,{t:0.1,m:200,stop:['\n\n'],signal:AbortSignal.timeout(15000)})}
+     const clean=stripThinkDelta(out), n=spApply(sp,unpackDeltas(clean),{user:'You',char:'Mira'}), ms=Date.now()-t0;
+     if(x){x.style.color=n?'var(--leaf)':'var(--amber)';x.textContent=`Slot 2 OK in ${(ms/1000).toFixed(1)}s (${n} fields): ${clean.replace(/\n+/g,' · ').slice(0,160)}`}
+   }catch(e){if(x){x.style.color='var(--red)';x.textContent='Slot 2 error: '+(e.message||'unreachable')}}
+ }
  else if(a==='cleardaemon'){try{SzopNative.clearDaemonJs();toast('Slot 2 unloaded')}catch(e){toast('Could not unload')}}
  else if(a==='pickembed'){try{SzopNative.pickEmbed();toast('Pick nomic-embed-text or similar GGUF')}catch(e){toast('Embed picker only works in the Android app')}}
  else if(a==='useembed'){try{SzopNative.useEmbed(t.dataset.uri);_embedWarm=false;toast('Embed model set (starts when needed)')}catch(e){toast('Could not set embed model')}}
  else if(a==='test'){if($('#s-cloud'))cfg.cloud=!!$('#s-cloud').checked;if($('#s-url'))cfg.url=$('#s-url').value.trim()||cfg.url;if($('#s-curl'))cfg.cloudUrl=$('#s-curl').value.trim()||cfg.cloudUrl;if($('#s-ckey'))cfg.apiKey=$('#s-ckey').value;if($('#s-cmodel'))cfg.cloudModel=$('#s-cmodel').value.trim();const o=await ping(),x=$('#tst');x.style.color=o.ok?'var(--leaf)':'var(--red)';x.textContent=o.msg}
- else if(a==='bak'){const cfgSafe={...cfg};delete cfgSafe.apiKey;delete cfgSafe.rzKey;dl('szop-backup.json',{cfg:cfgSafe,D,chats,docs,logs,dpo,muse,sb,raw:Object.fromEntries(await Promise.all(docs.map(async d=>[d.id,await raw(d.id)])))})}
- else if(a==='rst')pickFile(async(n,s)=>{try{const o=J.parse(s);cfg={...cfg,...o.cfg};for(const q in o.D||{})D[q]=o.D[q];chats=o.chats||chats;docs=o.docs||docs;if(o.logs)logs=o.logs;if(o.dpo)dpo=o.dpo;muse=o.muse||muse;if(o.sb)sb=o.sb;for(const q in o.raw||{})await raw(q,o.raw[q]);migrateLibraryV2();save(true);close();render();toast('Backup restored')}catch{toast('That is not a Szop backup.')}})});
+ else if(a==='bak'){const cfgSafe={...cfg};delete cfgSafe.apiKey;delete cfgSafe.rzKey;dl('szop-backup.json',{cfg:cfgSafe,D,chats,docs,logs,dpo,stateDpo,muse,sb,raw:Object.fromEntries(await Promise.all(docs.map(async d=>[d.id,await raw(d.id)])))})}
+ else if(a==='rst')pickFile(async(n,s)=>{try{const o=J.parse(s);cfg={...cfg,...o.cfg};for(const q in o.D||{})D[q]=o.D[q];chats=o.chats||chats;docs=o.docs||docs;if(o.logs)logs=o.logs;if(o.dpo)dpo=o.dpo;if(o.stateDpo)stateDpo=o.stateDpo;muse=o.muse||muse;if(o.sb)sb=o.sb;for(const q in o.raw||{})await raw(q,o.raw[q]);migrateLibraryV2();save(true);close();render();toast('Backup restored')}catch{toast('That is not a Szop backup.')}})});
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='faq-q')faqFilter(e.target.value)});
 $('#ss').onclick=e=>{if(e.target.id==='ss')close()};
 const ping=async()=>{
