@@ -807,20 +807,18 @@ function spDeltaPack(sp){
 }
 // Stage 2 — micro-agent prompt: changed fields + (unset) baseline fields evidenced in the text
 function buildDeltaMessages(sp,lastMsgs,ctx,opts={}){
-  const chName = (ctx && ctx.char) || 'Partner';
-  const sys='You are a continuity auditor for a roleplay. Compare CURRENT STATE with SCENE PREMISE and LAST MESSAGES.\n'+
-    'Output ONLY lines for fields that CHANGED, PLUS any "(unset)" field that is clearly established in the text.\n'+
+  const sys='You are a continuity auditor for a roleplay. Compare CURRENT STATE with SCENE PREMISE, CHARACTER DETAILS, and LAST MESSAGES.\n'+
+    'Output ONLY lines for fields that CHANGED, PLUS any "(unset)" field that is clearly established in the provided text.\n'+
     'One change per line: Name.field=value or env.field=value (output "none" ONLY if nothing changed and no unset field is evidenced).\n'+
-    'Never guess or invent unstated details (do not make up clothing or items not mentioned).\n'+
-    'Scene fields: location, distance, tension (1-10), vibe (mood/atmosphere), props (visible items or features like campfire, mug on table), transition (one short line: what just happened), remember (injuries, promises, constraints).\n'+
+    'Never guess, invent, or assume unstated details (only output clothing, props, or location if explicitly mentioned in the provided text).\n'+
+    'Scene fields: location, distance, tension (1-10), vibe (mood/atmosphere), props (visible items or features in the scene), transition (one short line: what just happened), remember (injuries, promises, constraints).\n'+
     'Person fields: posture, clothing, holding, contact, physiological (breath, injury, warmth, arousal), emotional (mood/intent), markers. Use Name.present=no when someone leaves.\n'+
-    'Facts only. No story, no commentary, no thinking.\n'+
-    'Example 1 (filling unset fields):\nenv.location=forest clearing by a campfire\nenv.props=crackling campfire, tin mug\nenv.vibe=quiet, watchful\nYou.posture=sitting on a log by the fire\n'+chName+'.clothing=heavy wool cloak\n'+
-    'Example 2 (small change):\nenv.transition='+chName+' stood up and closed the door\n'+chName+'.posture=standing by the door\n'+chName+'.emotional=wary, listening';
+    'Facts only. No story, no commentary, no thinking.';
   const state=spDeltaPack(sp);
-  const premise=(opts&&opts.premise&&!(sp&&sp.location))?'\n\nSCENE PREMISE\n'+String(opts.premise).replace(/\s+/g,' ').trim().slice(0,360):'';
+  const premise=(opts&&opts.premise&&!(sp&&sp.location))?'\n\nSCENE PREMISE\n'+String(opts.premise).replace(/\s+/g,' ').trim().slice(0,800):'';
+  const chars=(opts&&opts.chars)?'\n\nCHARACTER DETAILS\n'+String(opts.chars).replace(/[ \t]+/g,' ').trim().slice(0,1200):'';
   const tr=(lastMsgs||[]).filter(m=>m&&m.content).slice(-3).map(m=>(m.role==='user'?ctx.user:(m._name||ctx.char))+': '+String(m.content).trim().slice(0,1200)).join('\n\n');
-  return [{role:'system',content:sys},{role:'user',content:'CURRENT STATE\n'+state+premise+'\n\nLAST MESSAGES\n'+(tr||'(none)')+'\n\nCHANGES:'}];
+  return [{role:'system',content:sys},{role:'user',content:'CURRENT STATE\n'+state+premise+chars+'\n\nLAST MESSAGES\n'+(tr||'(none)')+'\n\nCHANGES:'}];
 }
 // Flat line grammar: tiny, single-line rules (fine for small instruct Transformers). Cast names are listed so they are not misspelled.
 function buildDeltaGrammar(sp,ctx){
@@ -3122,13 +3120,74 @@ async function askCompletion(prompt, opts={}){
   }
 }
 
-let auditCtrl=null;
-// Pre-flight = Stage 1 only (instant rules, 0 ms). The LLM audit runs AFTER the reply (auditStateAsync).
+let auditCtrl=null, auditBoot=null;
+const SP_WEAR_RX=/\b(wear|wears|wearing|wore|clad|dressed|outfit|clothes|clothing|attire|uniform|coat|cloak|jacket|trenchcoat|blazer|shirt|tee|blouse|dress|robe|armor|armour|suit|hood|hoodie|sweater|cardigan|vest|pants|trousers|jeans|slacks|leggings|breeches|skirt|shorts|boots|shoes|sneakers|heels|sandals|hat|cap|helmet|gloves|scarf|shawl|cape|poncho|belt|apron|tunic|gown|kimono|corset|bodice|pajamas|nightgown|bathrobe|towel|swimsuit|bikini|lingerie|glasses|mask|collar|stockings|socks|barefoot|naked|nude|undressed|topless|carrying|carries|holds|holding|armed|wielding|scar|scars|tattoo|bandaged|injured|limp)\b/i;
+function spExtractWear(text, max=420){
+  const s = String(text||'').replace(/\s+/g,' ').trim();
+  if(!s) return '';
+  const sents = s.split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+  const hits = sents.filter(x=>SP_WEAR_RX.test(x));
+  if(!hits.length) return '';
+  let out = '';
+  for(const h of hits){
+    if(out && out.length + h.length + 1 > max) break;
+    out += (out ? ' ' : '') + h;
+  }
+  return out.slice(0, max);
+}
+function spActorClothingSet(sp, name){
+  if(!sp || !sp.actors || !name) return false;
+  const low = String(name).toLowerCase();
+  for(const [k,v] of Object.entries(sp.actors)){
+    if(k.toLowerCase()===low) return !!(v && v.clothing);
+  }
+  return false;
+}
+function spCharContext(sp, ch, c, ctx, isInitial=false){
+  const list = castChars(ch);
+  if(!list.length && c) list.push(c);
+  const lines = [];
+  for(const x of list){
+    if(!x || !x.name) continue;
+    if(!isInitial && spActorClothingSet(sp, x.name)) continue;
+    const raw = [mac(x.persona||'', x), mac(x.lore||'', x)].filter(Boolean).join(' ');
+    let brief = spExtractWear(raw, 420);
+    if(!brief && isInitial && raw.trim()) brief = raw.replace(/\s+/g,' ').trim().slice(0, 240);
+    if(brief) lines.push(x.name + ': ' + brief);
+  }
+  if(cfg.me && (isInitial || !spActorClothingSet(sp, ctx.user))){
+    const uBrief = spExtractWear(cfg.me, 260);
+    if(uBrief) lines.push((ctx.user||'You') + ': ' + uBrief);
+  }
+  return lines.join('\n');
+}
+// Pre-flight = Stage 1 only (instant rules, 0 ms). Wait briefly if the initial boot audit is still running.
 async function resolveStateBeforeGen(ch, c, signal){
   if(!cfg.phys || ch.id==='muse') return;
+  if(auditBoot && auditBoot.chatId === ch.id){
+    await Promise.race([
+      auditBoot.promise.catch(()=>{}),
+      new Promise(res=>{
+        const tm=setTimeout(res, 5000);
+        if(signal) signal.addEventListener('abort', ()=>{clearTimeout(tm);res()}, {once:true});
+      })
+    ]);
+  }
+  if(signal && signal.aborted) throw new DOMException('Aborted','AbortError');
   if(auditCtrl){try{auditCtrl.abort()}catch{} auditCtrl=null}   // never make the next turn wait on an old background audit
   const a = ch.msgs.at(-1), u = ch.msgs.at(-2);
   if(!u || u.role!=='user' || !(u.content||'').trim()) return;
+  if(u.sp0===undefined && ch.msgs.filter(m=>m.role==='user').length===1 && !ch.lastAuditSnap && !ch.lastAudit && cfg.physMode!=='script' && cfg.physMode!=='main'){
+    await Promise.race([
+      auditStateAsync(ch, c, ch.msgs[0]||null, {boot:true, daemonOnly:true}).catch(()=>{}),
+      new Promise(res=>{
+        const tm=setTimeout(res, 5000);
+        if(signal) signal.addEventListener('abort', ()=>{clearTimeout(tm);res()}, {once:true});
+      })
+    ]);
+    if(auditCtrl){try{auditCtrl.abort()}catch{} auditCtrl=null}
+    if(signal && signal.aborted) throw new DOMException('Aborted','AbortError');
+  }
   // Regenerate / retry: start again from the state captured before this user turn (idempotent).
   if(u.sp0!==undefined) ch.spatial = spClone(u.sp0); else u.sp0 = spClone(ch.spatial||null);
   // Drop mem rows written for this turn index so scripts stay regen-safe.
@@ -3148,15 +3207,17 @@ function stripThinkDelta(s){
     .trim();
 }
 // Stage 2 — async post-reply audit: current state + last 3 messages (including the reply that just finished).
-async function auditStateAsync(ch, c, target){
-  if(!cfg.phys || ch.id==='muse' || cfg.physMode==='script' || !target || !target.content) return;
+async function auditStateAsync(ch, c, target, auditOpts={}){
+  if(!cfg.phys || ch.id==='muse' || cfg.physMode==='script') return;
+  if(!auditOpts.boot && (!target || !target.content)) return;
   const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character', cast: castChars(ch)};
   const sp = ch.spatial ? spClone(ch.spatial) : spNew();
   spEnsure(sp, ctx.user); castChars(ch).forEach(x=>spEnsure(sp, x.name)); if(!isGroup(ch)) spEnsure(sp, ctx.char);
   const sObj = byId('scens', ch.scid);
   const premise = mac(ch.scene || (sObj ? (sObj.title+'. '+sObj.setting) : (c&&c.scenario)||''), c);
+  const chars = spCharContext(sp, ch, c, ctx, !!auditOpts.boot);
   const last3 = ch.msgs.filter(m=>m.content).slice(-3).map(m=>({role:m.role,content:m.content,_name:m.role==='user'?ctx.user:(m.ensemble?'Scene':(((m.cid&&C(m.cid))||c||{}).name||ctx.char))}));
-  const msgs = buildDeltaMessages(sp, last3, ctx, {premise});
+  const msgs = buildDeltaMessages(sp, last3, ctx, {premise, chars});
   const ac = new AbortController(); auditCtrl = ac;
   const timeoutMs = Math.max(15000, +cfg.physTimeout||0);
   const tm = setTimeout(()=>ac.abort(), timeoutMs);
@@ -3182,37 +3243,41 @@ async function auditStateAsync(ch, c, target){
     const noG = {...opts}; delete noG.grammar;
     return await llmPhysFallback(msgs, noG);
   };
-  const t0 = Date.now();
-  try{
-    const mode = cfg.physMode || 'auto';
-    let out = '', via = mode;
-    if(mode==='main'){ out = await callMainSafe(); via='main'; }
-    else if(mode==='daemon'){ out = await callDaemonSafe(); via='Slot 2'; }
-    else {
-      try{ out = await callDaemonSafe(); via='Slot 2'; }
-      catch(e){ if(ac.signal.aborted) throw e; out = await callMainSafe(); via='main (Slot 2 offline)'; }
+  const runPromise = (async ()=>{
+    const t0 = Date.now();
+    try{
+      const mode = cfg.physMode || 'auto';
+      let out = '', via = mode;
+      if(auditOpts.daemonOnly){ out = await callDaemonSafe(); via='Slot 2'; }
+      else if(mode==='main'){ out = await callMainSafe(); via='main'; }
+      else if(mode==='daemon'){ out = await callDaemonSafe(); via='Slot 2'; }
+      else {
+        try{ out = await callDaemonSafe(); via='Slot 2'; }
+        catch(e){ if(ac.signal.aborted) throw e; out = await callMainSafe(); via='main (Slot 2 offline)'; }
+      }
+      if(ac.signal.aborted) return;
+      const clean = stripThinkDelta(out);
+      const spBefore = spClone(sp);
+      const deltas = unpackDeltas(clean);
+      const n = spApply(sp, deltas, ctx);
+      const ms = Date.now() - t0;
+      ch.lastAudit = n
+        ? `${via} updated ${n} field${n===1?'':'s'} (${(ms/1000).toFixed(1)}s)`
+        : `${via} returned ${/^none\b/i.test(clean)?'none':'0 usable fields'} (${(ms/1000).toFixed(1)}s)`;
+      ch.lastAuditSnap = { prompt: snapPrompt(msgs), raw: clean || 'none', spBefore, spAfter: spClone(sp), ts: Date.now() };
+      if(n){
+        ch.spatial = sp; if(target) target.phys = spSummary(sp); save();
+        if(cur===ch.id && !busy) render();
+      } else save();
+    }catch(e){
+      const msg = ac.signal.aborted ? `timed out after ${(timeoutMs/1000).toFixed(0)}s` : (e&&e.message||'error');
+      if(!auditOpts.daemonOnly){ ch.lastAudit = 'skipped: ' + msg; save(); }
+      if(!ac.signal.aborted) console.warn('async audit skipped:', msg);
     }
-    if(ac.signal.aborted) return;
-    const clean = stripThinkDelta(out);
-    const spBefore = spClone(sp);
-    const deltas = unpackDeltas(clean);
-    const n = spApply(sp, deltas, ctx);
-    const ms = Date.now() - t0;
-    ch.lastAudit = n
-      ? `${via} updated ${n} field${n===1?'':'s'} (${(ms/1000).toFixed(1)}s)`
-      : `${via} returned ${/^none\b/i.test(clean)?'none':'0 usable fields'} (${(ms/1000).toFixed(1)}s)`;
-    ch.lastAuditSnap = { prompt: snapPrompt(msgs), raw: clean || 'none', spBefore, spAfter: spClone(sp), ts: Date.now() };
-    if(n){
-      ch.spatial = sp; if(target) target.phys = spSummary(sp); save();
-      if(cur===ch.id && !busy) render();
-    } else save();
-  }catch(e){
-    const msg = ac.signal.aborted ? `timed out after ${(timeoutMs/1000).toFixed(0)}s` : (e&&e.message||'error');
-    ch.lastAudit = 'skipped: ' + msg;
-    save();
-    if(!ac.signal.aborted) console.warn('async audit skipped:', msg);
-  }
-  finally{ clearTimeout(tm); if(auditCtrl===ac) auditCtrl=null }
+    finally{ clearTimeout(tm); if(auditCtrl===ac) auditCtrl=null; if(auditBoot && auditBoot.ac===ac) auditBoot=null }
+  })();
+  if(auditOpts.boot) auditBoot = { chatId: ch.id, promise: runPromise, ac };
+  return await runPromise;
 }
 
 /* ── Propose style rules from ratings (Tavern-style distillation lite) ── */
@@ -3256,7 +3321,7 @@ function startChat(c,sc,pk,extra){
     scriptIds:(extra&&extra.scriptIds)||(pack&&pack.scriptIds?pack.scriptIds.slice():(c.scriptIds||[]).slice()),
     msgs:g?[{role:'assistant',content:mac(g,c)}]:[]};
   chats.unshift(ch);cur=ch.id;save();render();
-  if(ch.msgs.length && cfg.phys && cfg.physMode!=='script') auditStateAsync(ch,c,ch.msgs[0]); /* solo-boot */
+  if(cfg.phys && cfg.physMode!=='script') auditStateAsync(ch,c,ch.msgs[0]||null,{boot:true}); /* solo-boot */
 }
 function send(){const e=$('#in'),t=e.value.trim(),ch=CH();if(!t||busy)return;if(ch.id==='muse'&&!museMode())muse.mode='free';e.value='';if(isGroup(ch)){ch.msgs.push({role:'user',content:t});ch.t=Date.now();save();if(gcfg(ch).auto)runGroup(ch);else{render();toast('Tap a character to reply')}return}ch.msgs.push({role:'user',content:t},{role:'assistant',content:''});ch.t=Date.now();save();run(ch)}
 async function run(ch){if(isGroup(ch)&&ch.msgs.at(-1)&&ch.msgs.at(-1).role==='assistant')return runGroupRegen(ch);const a=ch.msgs.at(-1),c=C(ch.cid);a.error='';ctrl=new AbortController();setBusy(true);render();let raf=0,pr=null;
@@ -3655,7 +3720,7 @@ function startGroup(c,sc,pk,castIds,opts){
     scriptIds:opts.scriptIds||(pack&&pack.scriptIds?pack.scriptIds.slice():[]),
     msgs};
   chats.unshift(ch);cur=ch.id;save();render();
-  if(ch.msgs.length && cfg.phys && cfg.physMode!=='script') auditStateAsync(ch,c,ch.msgs[0]); /* grp-boot */
+  if(cfg.phys && cfg.physMode!=='script') auditStateAsync(ch,c,ch.msgs[0]||null,{boot:true}); /* grp-boot */
 }
 const gBar=(ch,extra='')=>`<div class="gbar"><span class="hint" style="margin:0 4px 0 0;align-self:center">${gcfg(ch).auto?'Speak:':'Who replies?'}</span>${castChars(ch).map(c=>`<button class="btn sm" data-a="gspeak" data-id="${c.id}">${esc(c.name)}</button>`).join('')}${extra}</div>`;
 function gSceneHtml(ch){
@@ -4817,7 +4882,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
        const premise=mac(ch.scene||(sObj?(sObj.title+'. '+sObj.setting):(c.scenario||'')),c);
        const hist=ch.msgs.filter(m=>m.content).slice(-20).map(m=>({role:m.role,content:m.content,_name:m.role==='user'?ctx.user:(m.ensemble?'Scene':(((m.cid&&C(m.cid))||c).name||ctx.char))}));
        const mem=memBlock(ch);
-       const msgs=buildDeltaMessages(baseSp,hist,ctx,{premise:(mem?mem+'\n':'')+premise});
+       const msgs=buildDeltaMessages(baseSp,hist,ctx,{premise:(mem?mem+'\n':'')+premise,chars:spCharContext(baseSp,ch,c,ctx,true)});
        msgs[1].content=msgs[1].content.replace('LAST MESSAGES','RECENT STORY (up to 20 turns)');
        out=await cloudDirect(msgs,{max:450,temp:0.1});
      }
