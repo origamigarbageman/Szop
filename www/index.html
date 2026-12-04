@@ -595,15 +595,27 @@ function spClean(v,max=100){
 function spResolveName(sp,raw,ctx){
   const n=String(raw||'').trim().replace(/^\{\{|\}\}$/g,'').replace(/^["'*]+|["'*]+$/g,'').trim();
   if(!n||n.length>40) return null;
-  const l=n.toLowerCase(),U=ctx.user.toLowerCase(),Ch=ctx.char.toLowerCase();
+  const l=n.toLowerCase(),U=(ctx.user||'You').toLowerCase(),Ch=(ctx.char||'Character').toLowerCase();
   if(['you','user','player','me','i'].includes(l)||l===U) return ctx.user;
   if(['char','character','npc'].includes(l)||l===Ch||Ch.split(/\s+/)[0]===l) return ctx.char;
-  for(const k of Object.keys(sp.actors||{})) if(k.toLowerCase()===l) return k;
-  return n;
+  const cast = (ctx.cast||[]).map(x=>(x.name||'').toLowerCase());
+  for(const k of Object.keys(sp.actors||{})){
+    const kl = k.toLowerCase();
+    if(kl===l && (kl===U || kl===Ch || cast.includes(kl))) return k;
+  }
+  for(const c of (ctx.cast||[])){
+    const cn = String(c.name||'');
+    if(cn.toLowerCase()===l || cn.toLowerCase().split(/\s+/)[0]===l) return cn;
+  }
+  return null; // Whitelist only: silently drop phantom actors!
 }
 // Apply ordered [key,value] deltas. Keys: "env.distance", "You.posture", "distance" (env), "Bob.present".
 function spApply(sp,pairs,ctx){
   let changed=0; sp.actors=sp.actors||{};
+  const valid = new Set([(ctx.user||'You').toLowerCase(), (ctx.char||'Character').toLowerCase(), ...(ctx.cast||[]).map(c=>(c.name||'').toLowerCase())]);
+  for(const k of Object.keys(sp.actors)){
+    if(!valid.has(k.toLowerCase())){ delete sp.actors[k]; changed++; }
+  }
   for(const [rawK,rawV] of pairs){
     const key=String(rawK).replace(/^state\./i,'').trim();
     const dot=key.lastIndexOf('.');
@@ -795,6 +807,7 @@ function spDeltaPack(sp){
 }
 // Stage 2 — micro-agent prompt: changed fields + (unset) baseline fields evidenced in the text
 function buildDeltaMessages(sp,lastMsgs,ctx,opts={}){
+  const chName = (ctx && ctx.char) || 'Partner';
   const sys='You are a continuity auditor for a roleplay. Compare CURRENT STATE with SCENE PREMISE and LAST MESSAGES.\n'+
     'Output ONLY lines for fields that CHANGED, PLUS any "(unset)" field that is clearly established in the text.\n'+
     'One change per line: Name.field=value or env.field=value (output "none" ONLY if nothing changed and no unset field is evidenced).\n'+
@@ -802,8 +815,8 @@ function buildDeltaMessages(sp,lastMsgs,ctx,opts={}){
     'Scene fields: location, distance, tension (1-10), vibe (mood/atmosphere), props (visible items or features like campfire, mug on table), transition (one short line: what just happened), remember (injuries, promises, constraints).\n'+
     'Person fields: posture, clothing, holding, contact, physiological (breath, injury, warmth, arousal), emotional (mood/intent), markers. Use Name.present=no when someone leaves.\n'+
     'Facts only. No story, no commentary, no thinking.\n'+
-    'Example 1 (filling unset fields):\nenv.location=forest clearing by a campfire\nenv.props=crackling campfire, tin mug\nenv.vibe=quiet, watchful\nYou.posture=sitting on a log by the fire\nMira.clothing=heavy wool cloak\n'+
-    'Example 2 (small change):\nenv.transition=Mira stood up and closed the door\nMira.posture=standing by the door\nMira.emotional=wary, listening';
+    'Example 1 (filling unset fields):\nenv.location=forest clearing by a campfire\nenv.props=crackling campfire, tin mug\nenv.vibe=quiet, watchful\nYou.posture=sitting on a log by the fire\n'+chName+'.clothing=heavy wool cloak\n'+
+    'Example 2 (small change):\nenv.transition='+chName+' stood up and closed the door\n'+chName+'.posture=standing by the door\n'+chName+'.emotional=wary, listening';
   const state=spDeltaPack(sp);
   const premise=(opts&&opts.premise&&!(sp&&sp.location))?'\n\nSCENE PREMISE\n'+String(opts.premise).replace(/\s+/g,' ').trim().slice(0,360):'';
   const tr=(lastMsgs||[]).filter(m=>m&&m.content).slice(-3).map(m=>(m.role==='user'?ctx.user:(m._name||ctx.char))+': '+String(m.content).trim().slice(0,1200)).join('\n\n');
@@ -811,9 +824,9 @@ function buildDeltaMessages(sp,lastMsgs,ctx,opts={}){
 }
 // Flat line grammar: tiny, single-line rules (fine for small instruct Transformers). Cast names are listed so they are not misspelled.
 function buildDeltaGrammar(sp,ctx){
-  const names=new Set([ctx.user,ctx.char,...Object.keys((sp&&sp.actors)||{})].filter(Boolean));
+  const names=new Set([ctx.user,ctx.char,...(ctx.cast||[]).map(x=>x.name),...Object.keys((sp&&sp.actors)||{})].filter(Boolean));
   const q=x=>'"'+String(x).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
-  const actor=[...names].map(q).concat(['[A-Z][A-Za-z0-9_-]{1,23}']).join(' | ');
+  const actor=[...names].map(q).join(' | ') || '"Character"';
   return ['root ::= ("none" "\\n"?) | (line ("\\n" line){0,11} "\\n"?)',
     'line ::= (envkey | actkey) "=" val',
     'envkey ::= "env." ('+SP_ENV_FIELDS.map(q).join(' | ')+')',
@@ -3137,7 +3150,7 @@ function stripThinkDelta(s){
 // Stage 2 — async post-reply audit: current state + last 3 messages (including the reply that just finished).
 async function auditStateAsync(ch, c, target){
   if(!cfg.phys || ch.id==='muse' || cfg.physMode==='script' || !target || !target.content) return;
-  const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character'};
+  const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character', cast: castChars(ch)};
   const sp = ch.spatial ? spClone(ch.spatial) : spNew();
   spEnsure(sp, ctx.user); castChars(ch).forEach(x=>spEnsure(sp, x.name)); if(!isGroup(ch)) spEnsure(sp, ctx.char);
   const sObj = byId('scens', ch.scid);
@@ -4701,7 +4714,7 @@ function settings(){
 
 let _sceneOrigTxt='';
 function sceneSave(ch){ch.title=$('#c-t').value.trim();ch.scid=$('#c-sc').value;ch.pkid=$('#c-pk').value;ch.scene=$('#c-s').value;ch.note=$('#c-n').value;if(document.querySelector('.sc-pr')){ch.promptIds=[...document.querySelectorAll('.sc-pr:checked')].map(e=>e.value);ch.lorebookIds=[...document.querySelectorAll('.sc-lb:checked')].map(e=>e.value);ch.scriptIds=[...document.querySelectorAll('.sc-sc:checked')].map(e=>e.value)}if($('#c-phys')){const sp2=spParseEditor($('#c-phys').value,{user:cfg.user||'You',char:(C(ch.cid)||{}).name||'Character'});if($('#c-sdpo')&&$('#c-sdpo').checked&&ch.lastAuditSnap){if(stateDpoPush(ch,ch.lastAuditSnap,sp2))toast('Saved Slot-2 DPO pair')}ch.spatial=sp2;const lu=[...ch.msgs].reverse().find(x=>x.role==='user');if(lu)lu.sp0=spClone(sp2)};memSceneRead(ch);if($('#c-rz'))ch.rz=$('#c-rz').value;if($('#g-auto')||$('#g-mode')||document.querySelector('.g-know')){const talk={};document.querySelectorAll('.g-talk').forEach(s=>talk[s.dataset.id]=s.value);const know={...(ch.castKnow||{})};document.querySelectorAll('.g-know').forEach(t=>{know[t.dataset.id]=t.value});ch.castKnow=know;ch.group={...gcfg(ch),auto:$('#g-auto')?$('#g-auto').value==='1':gcfg(ch).auto,max:$('#g-max')?(+$('#g-max').value||3):gcfg(ch).max,mode:$('#g-mode')?($('#g-mode').value||'ensemble'):(gcfg(ch).mode||'ensemble'),rels:$('#g-rels')?$('#g-rels').value:(gcfg(ch).rels||''),talk}}}
-function scene(){const ch=CH();const spTxt=ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true);_sceneOrigTxt=spTxt;const showCloudState=cfg.dpoTools&&cloudAvail();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',spTxt,1)}${showCloudState?`<div class="row" style="margin:-6px 0 8px;gap:6px;flex-wrap:wrap">${ch.lastAuditSnap?`<button class="btn sm p" data-a="cloudaudit" data-k="teacher" title="Runs Cloud on Slot 2's exact last3 prompt for clean DPO">Cloud teacher (Slot 2 prompt)</button>`:''}<button class="btn sm" data-a="cloudaudit" data-k="full" title="Reads the full story to repair state for live play">Cloud fix (full story)</button><button class="btn sm" data-a="state_rev" id="c-srev" hidden>Revert</button></div><div id="c-smsg" class="hint" style="margin:-2px 0 8px"></div>${ch.lastAuditSnap?`<label class="ck" style="margin-bottom:10px"><input type="checkbox" id="c-sdpo"> Save changes as Slot-2 DPO pair (chosen = edited diff, rejected = Slot 2 output)</label>`:''}`:''}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines and an <code>@actors</code> table with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p>${ch.lastAudit?`<p class="hint" style="margin-top:-6px"><b>Last Slot 2 audit:</b> ${esc(ch.lastAudit)}</p>`:''}${memSceneHtml(ch)}${rzConfigured()?SEL('c-rz','Reasoner for this story',[['','Follow Settings'],['off','Off for this story (nothing is sent to the cloud)']],ch.rz||''):''}${gSceneHtml(ch)}
+function scene(){const ch=CH();const spTxt=ch.spatial?spPack(ch.spatial,true):spPack(spEnsure(spEnsure(spNew(),cfg.user||'You'),(C(ch.cid)||{}).name||'Character'),true);_sceneOrigTxt=spTxt;const showCloudState=cfg.dpoTools&&cloudAvail();sheet(`<h2>Scene</h2>${F('c-t','Story title',ch.title||'')}${SEL('c-sc','Scenario',[['','Character\'s own scenario'],...D.scens.map(s=>[s.id,s.title||'Untitled'])],ch.scid)}${SEL('c-pk','Pack',[['','None'],...D.packs.map(p=>[p.id,p.name])],ch.pkid)}${F('c-s','Custom scenario text (overrides the choices above)',ch.scene||'',1)}${F('c-n',"Author's note (steers the next replies)",ch.note||'',1)}${F('c-phys','Scene state (editable)',spTxt,1)}${showCloudState?`<div class="row" style="margin:-6px 0 8px;gap:6px;flex-wrap:wrap">${ch.lastAuditSnap?`<button class="btn sm p" data-a="cloudaudit" data-k="teacher" title="Runs Cloud on Slot 2's exact last3 prompt for clean DPO">Cloud teacher (Slot 2 prompt)</button>`:''}<button class="btn sm" data-a="cloudaudit" data-k="full" title="Reads the full story to repair state for live play">Cloud fix (full story)</button><button class="btn sm" data-a="state_rev" id="c-srev" hidden>Revert</button></div><div id="c-smsg" class="hint" style="margin:-2px 0 8px"></div>${ch.lastAuditSnap?`<label class="ck" style="margin-bottom:10px"><input type="checkbox" id="c-sdpo"> Save changes as Slot-2 DPO pair (chosen = edited diff, rejected = Slot 2 output)</label>`:''}`:''}<p class="hint">Updated <b>before</b> each reply from your message (rules + Slot 2 agent) and sent beside the newest turn. Format: <code>env.key=value</code> lines and an <code>@actors</code> table with <code>|</code> between columns. Clear the box to reset. Author's note example: "Keep the tone tense. Introduce a stranger at the door."</p><div class="row" style="margin-top:-6px;align-items:center;gap:8px"><p class="hint" style="margin:0;flex:1"><b>Last Slot 2 audit:</b> <span id="c-aud-st">${esc(ch.lastAudit||'None')}</span></p><button class="btn sm" data-a="aud_retry" id="c-aud-btn" title="Re-run Slot 2 state audit on the latest message">Audit now (Slot 2)</button></div>${memSceneHtml(ch)}${rzConfigured()?SEL('c-rz','Reasoner for this story',[['','Follow Settings'],['off','Off for this story (nothing is sent to the cloud)']],ch.rz||''):''}${gSceneHtml(ch)}
 <div class="sec" style="margin-top:12px">Active prompts</div>${D.prompts.length?D.prompts.map(x=>`<label class="ck"><input type="checkbox" class="sc-pr" value="${x.id}"${(ch.promptIds||[]).includes(x.id)?' checked':''}> ${esc(x.name)}</label>`).join(''):'<p class="hint">None</p>'}
 <div class="sec" style="margin-top:10px">Active lorebooks</div>${D.lorebooks.length?D.lorebooks.map(x=>`<label class="ck"><input type="checkbox" class="sc-lb" value="${x.id}"${(ch.lorebookIds||[]).includes(x.id)?' checked':''}> ${esc(x.name)} <span class="tag">${x.scope||'global'}</span></label>`).join(''):'<p class="hint">None</p>'}
 <div class="sec" style="margin-top:10px">Active scripts</div>${D.scripts.length?D.scripts.map(x=>`<label class="ck"><input type="checkbox" class="sc-sc" value="${x.id}"${(ch.scriptIds||[]).includes(x.id)?' checked':''}> ${esc(x.name)}</label>`).join(''):'<p class="hint">None</p>'}
@@ -4764,6 +4777,28 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
  else if(a==='sdpoexp'){stateDpoDownload(k||'dpo')}
  else if(a==='sdpoclear'){if(!stateDpo.length)return; stateDpo=[]; save(); dpoMenu(); toast('Slot-2 DPO pairs cleared')}
  else if(a==='sdpodel'){if(Number.isFinite(i)&&stateDpo[i]){stateDpo.splice(i,1); save(); dpoMenu()}}
+ else if(a==='aud_retry'){
+   if(!ch) return;
+   const lastA = ch.msgs.filter(m=>m.content).at(-1);
+   if(!lastA) return toast('No messages to audit yet.');
+   const c = C(lastA.cid||ch.cid)||{name:'Character'};
+   const stEl = $('#c-aud-st'), btn = $('#c-aud-btn');
+   if(stEl){ stEl.style.color='var(--fg2)'; stEl.textContent='Running Slot 2 audit…'; }
+   if(btn) btn.disabled = true;
+   toast('Running Slot 2 audit…');
+   try{
+     await auditStateAsync(ch, c, lastA);
+     if(stEl){ stEl.style.color='var(--leaf)'; stEl.textContent=ch.lastAudit||'Updated'; }
+     const ta = $('#c-phys');
+     if(ta && ch.spatial) ta.value = spPack(ch.spatial, true);
+     toast('Slot 2 audit finished');
+   }catch(err){
+     if(stEl){ stEl.style.color='var(--red)'; stEl.textContent='Audit error: '+(err.message||err); }
+     toast('Slot 2 audit failed: '+(err.message||err));
+   }finally{
+     if(btn) btn.disabled = false;
+   }
+ }
  else if(a==='state_rev'){const ta=$('#c-phys');if(ta){ta.value=_sceneOrigTxt;const rv=$('#c-srev');if(rv)rv.hidden=true;const sm=$('#c-smsg');if(sm)sm.textContent='Reverted.'}}
  else if(a==='cloudaudit'){
    if(!ch||!cloudAvail()) return toast('Configure a Cloud model first.');
