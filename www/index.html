@@ -550,6 +550,9 @@ function unpackDeltas(text){
   for(let line of String(text||'').split(/\r?\n/)){
     line=line.trim().replace(/^[-*•>\s]+/,'').replace(/^@/,'').replace(/^`+|`+$/g,'').trim();
     if(!line||line[0]==='#'||/^none\b/i.test(line)) continue;
+    // "Emily: posture=sitting" / "Emily: posture: sitting" → Emily.posture=sitting
+    let m2=line.match(/^([A-Za-z][\w' -]{0,40}?)\s*:\s*([A-Za-z_][\w]*)\s*[=:]\s*(.+)$/);
+    if(m2){ out.push([m2[1].trim()+'.'+m2[2].trim(), m2[3].trim()]); continue; }
     const m=line.match(/^([^=:]{1,60}?)\s*[=:]\s*(.+)$/);
     if(m) out.push([m[1].trim(),m[2].trim()]);
   }
@@ -617,7 +620,7 @@ function spApply(sp,pairs,ctx){
     if(!valid.has(k.toLowerCase())){ delete sp.actors[k]; changed++; }
   }
   for(const [rawK,rawV] of pairs){
-    const key=String(rawK).replace(/^state\./i,'').trim();
+    const key=String(rawK).replace(/^state\./i,'').replace(/^(?:actors?|actors?_list)\./i,'').trim();
     const dot=key.lastIndexOf('.');
     const who=dot>0?key.slice(0,dot):null;
     let field=(dot>0?key.slice(dot+1):key).trim().toLowerCase().replace(/\s+/g,'_');
@@ -680,7 +683,15 @@ function spSummary(sp){
   if(sp.distance) bits.push(sp.distance);
   if(sp.transition) bits.push(sp.transition);
   for(const [n,a] of Object.entries(sp.actors||{})){
-    const d=[a.posture,a.clothing,a.holding&&a.holding!=='none'?'holding '+a.holding:'',a.emotional].filter(Boolean).join(', ');
+    const d=[
+      a.posture,
+      a.clothing,
+      a.holding&&a.holding!=='none'?'holding '+a.holding:'',
+      a.contact&&a.contact!=='none'?'contact: '+a.contact:'',
+      a.emotional,
+      a.physiological,
+      a.markers
+    ].filter(Boolean).join(', ');
     if(d) bits.push(n+': '+d);
   }
   return bits.join(' · ');
@@ -800,7 +811,7 @@ function spDeltaPack(sp){
     lines.push('@actors n='+acts.length);
     lines.push('#'+cols.join('|'));
     for(const [name,a] of acts){
-      lines.push(cols.map(c=>c==='name'?cmCell(name,40):(a[c]?cmCell(a[c],140):(c==='posture'||c==='clothing'||c==='emotional'?'(unset)':''))).join('|'));
+      lines.push(cols.map(c=>c==='name'?cmCell(name,40):(a[c]?cmCell(a[c],140):(c==='posture'||c==='clothing'||c==='emotional'||c==='holding'?'(unset)':''))).join('|'));
     }
   }
   return lines.join('\n');
@@ -3192,7 +3203,7 @@ async function resolveStateBeforeGen(ch, c, signal){
   if(u.sp0!==undefined) ch.spatial = spClone(u.sp0); else u.sp0 = spClone(ch.spatial||null);
   // Drop mem rows written for this turn index so scripts stay regen-safe.
   try{ const turnIdx = ch.msgs.filter(m=>m.content).length; await memRollback(ch.id, (c&&c.id)||'', turnIdx) }catch(e){ console.warn('memRollback', e) }
-  const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character'};
+  const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character', cast: castChars(ch)};
   const sp = ch.spatial ? spClone(ch.spatial) : spNew();
   spEnsure(sp, ctx.user); castChars(ch).forEach(x=>spEnsure(sp, x.name)); spEnsure(sp, ctx.char);
   spApply(sp, parseSpatialHeuristics(u.content, ctx), ctx);
@@ -3208,7 +3219,7 @@ function stripThinkDelta(s){
 }
 // Stage 2 — async post-reply audit: current state + last 3 messages (including the reply that just finished).
 async function auditStateAsync(ch, c, target, auditOpts={}){
-  if(!cfg.phys || ch.id==='muse' || cfg.physMode==='script') return;
+  if(!cfg.phys || ch.id==='muse' || (cfg.physMode==='script' && !auditOpts.force && !auditOpts.boot)) return;
   if(!auditOpts.boot && (!target || !target.content)) return;
   const ctx = {user: cfg.user||'You', char: (c&&c.name)||'Character', cast: castChars(ch)};
   const sp = ch.spatial ? spClone(ch.spatial) : spNew();
@@ -3221,7 +3232,7 @@ async function auditStateAsync(ch, c, target, auditOpts={}){
   const ac = new AbortController(); auditCtrl = ac;
   const timeoutMs = Math.max(15000, +cfg.physTimeout||0);
   const tm = setTimeout(()=>ac.abort(), timeoutMs);
-  const opts = {t:0.1, m:320, grammar:buildDeltaGrammar(sp,ctx), stop:['\n\n','CURRENT STATE','LAST MESSAGES'], signal:ac.signal};
+  const opts = {t:0.1, m:320, grammar:buildDeltaGrammar(sp,ctx), stop:['\n\n\n','CURRENT STATE','LAST MESSAGES'], signal:ac.signal};
   const callDaemonSafe = async ()=>{
     try{
       const r = await llmDaemonOnly(msgs, opts);
@@ -4852,7 +4863,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
    if(btn) btn.disabled = true;
    toast('Running Slot 2 audit…');
    try{
-     await auditStateAsync(ch, c, lastA);
+     await auditStateAsync(ch, c, lastA, {force: true});
      if(stEl){ stEl.style.color='var(--leaf)'; stEl.textContent=ch.lastAudit||'Updated'; }
      const ta = $('#c-phys');
      if(ta && ch.spatial) ta.value = spPack(ch.spatial, true);
